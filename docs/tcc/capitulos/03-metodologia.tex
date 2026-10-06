@@ -1,0 +1,38 @@
+\chapter{Metodologia}
+\label{cap:metodologia}
+
+\section{Classificação da pesquisa}
+\label{sec:classificacao}
+% Natureza aplicada; objetivo exploratório-descritivo; procedimento:
+% construção e avaliação de artefato. Ancorar em \cite{gil2017}.
+
+\section{Design Science Research como método}
+\label{sec:dsr}
+% \cite{hevner2004,wieringa2014}: o artefato é objeto e instrumento.
+% Ciclo: identificação do problema -> projeto -> construção -> avaliação ->
+% comunicação. Mapear cada etapa ao que foi efetivamente feito.
+
+\section{Ambiente experimental}
+\label{sec:ambiente}
+% Cluster kind; versões de Go, Kubebuilder, controller-runtime e Kubernetes
+% (extrair de go.mod e `kind version` e registrar em quadro, para
+% reprodutibilidade).
+% Registrar o achado real: o cluster compartilhado já tinha OPA Gatekeeper com
+% uma K8sRequiredLabels de outro projeto exigindo a label
+% istio-injection=enabled em todo Namespace, o que bloqueou o primeiro Create
+% até a label ser adicionada pelo controller. Serve de evidência de que o
+% operator precisa coexistir com políticas de admissão preexistentes.
+
+\section{Procedimento de avaliação}
+\label{sec:procedimento-avaliacao}
+% Cenários executados, cada um com estado inicial, ação e critério de aceite:
+%  C1 criação do Tenant -> Namespace com ownerReference correta;
+%  C2 reaplicação do mesmo manifesto -> nenhuma alteração (idempotência);
+%  C3 remoção manual do Namespace com o controller em execução -> recriação
+%     automática, sem restart do processo (self-healing);
+%  C4 alteração de tier -> ResourceQuota convergida ao novo limite;
+%  C5 networkIsolation=Isolated -> NetworkPolicy restritiva aplicada;
+%  C6 remoção do Tenant -> remoção em cascata pelo Garbage Collector.
+% Observação metodológica: em C3 a variável foi isolada deliberadamente
+% (deleção com o processo já de pé) para não confundir self-healing com o
+% resync inicial do controller.

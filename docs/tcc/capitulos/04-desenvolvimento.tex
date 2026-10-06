@@ -1,0 +1,53 @@
+\chapter{Desenvolvimento}
+\label{cap:desenvolvimento}
+
+\section{Requisitos do artefato}
+\label{sec:requisitos}
+% Funcionais e não funcionais. Requisito central: a especificação deve ser
+% preenchível por quem não domina a plataforma.
+
+\section{Projeto da API: a CustomResourceDefinition Tenant}
+\label{sec:projeto-api}
+% Notas seção 11 (decisões de desenho do TenantSpec) e 11.5 (assunção de
+% escopo do MVP: exposição via Ingress compartilhado).
+% Justificar campo por campo:
+%   clientName       -> identidade do inquilino, validada como DNS subdomain;
+%   tier             -> Small|Medium|Large, traduzido em ResourceQuota;
+%   networkIsolation -> Open|Isolated, traduzido em NetworkPolicy;
+%   nodePool         -> nós dedicados.
+% Justificar também o scope=Cluster e o subrecurso status com Conditions.
+
+\section{Estrutura do projeto}
+\label{sec:estrutura}
+% Notas seção 6: cmd/, api/, internal/. Layout gerado pelo Kubebuilder
+% \cite{kubebuilder} e o que foi acrescentado.
+
+\section{Implementação do laço de reconciliação}
+\label{sec:implementacao-reconcile}
+
+\subsection{Namespace e propriedade}
+% CreateOrUpdate idempotente + SetControllerReference.
+
+\subsection{Tradução de tier em ResourceQuota}
+% Mapa tier -> limites.
+
+\subsection{Isolamento de rede}
+% NetworkPolicy do tier Isolated: restringe ao próprio namespace, libera
+% egresso de DNS e ingresso do controlador de entrada, identificado por
+% par rótulo/valor configurável.
+
+\subsection{Externalização da configuração}
+% Parâmetros movidos para ConfigMap observada pelo controller, com
+% reconciliação de todos os Tenants quando ela muda.
+
+\subsection{Nós dedicados}
+% Integração com Karpenter \cite{karpenter}.
+
+\section{Observação de recursos derivados}
+\label{sec:owns}
+% SetupWithManager: For(Tenant) + Owns(Namespace, NetworkPolicy, ResourceQuota)
+% + Watches na ConfigMap. Explicar o que cada um dispara.
+
+\section{Listagens relevantes}
+\label{sec:listagens}
+% Trechos curtos e comentados (10 a 20 linhas). Código extenso vai em apêndice.

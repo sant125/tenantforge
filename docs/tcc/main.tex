@@ -1,0 +1,271 @@
+%% ---------------------------------------------------------------------------
+%% TenantForge — Trabalho de Conclusão de Curso
+%% Classe abnTeX2 (ABNT NBR 14724, 6023, 10520, 6027, 6028)
+%%
+%% Compilar:  latexmk -pdf main.tex
+%% ou:        pdflatex main && bibtex main && pdflatex main && pdflatex main
+%% ---------------------------------------------------------------------------
+\documentclass[
+	12pt,				% ABNT NBR 14724: corpo do texto em 12
+	openright,			% capítulo sempre em página ímpar
+	oneside,			% impressão só frente (use twoside se o curso exigir)
+	a4paper,
+	chapter=TITLE,		% títulos de capítulo em CAIXA ALTA
+	section=TITLE,
+	english,			% idioma secundário (abstract)
+	brazil				% idioma principal
+	]{abntex2}
+
+% ---
+% Fonte: ABNT NBR 14724 recomenda Arial ou Times New Roman.
+% Padrão aqui = Times. Para Arial, comente mathptmx e descomente o bloco helvet.
+% ---
+\usepackage{mathptmx}						% serifada = Times New Roman
+\usepackage[scaled]{helvet}				% sem serifa = Helvetica (títulos)
+\usepackage{courier}						% monoespaçada = Courier (código)
+% Para o texto TODO em Arial/Helvetica, descomente a linha abaixo:
+%\renewcommand{\familydefault}{\sfdefault}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{indentfirst}	% indenta o primeiro parágrafo de cada seção
+\usepackage{graphicx}
+\usepackage{microtype}
+\usepackage{lastpage}
+\usepackage{color}
+\usepackage{listings}		% listagens de código (Go/YAML)
+\usepackage{booktabs}		% quadros e tabelas em padrão IBGE
+
+% ---
+% Citações e referências — ABNT NBR 10520 e NBR 6023.
+% [alf] = sistema autor-data (SOBRENOME, ano). Para numérico, troque por [num].
+% ---
+\usepackage[brazilian,hyperpageref]{backref}
+\usepackage[alf]{abntex2cite}
+
+\renewcommand{\backrefpagesname}{Citado na(s) página(s):~}
+\renewcommand{\backref}{}
+\renewcommand*{\backrefalt}[4]{
+	\ifcase #1 %
+		Nenhuma citação no texto.%
+	\or
+		Citado na página #2.%
+	\else
+		Citado #1 vezes nas páginas #2.%
+	\fi}
+
+% ---------------------------------------------------------------------------
+% DADOS DO TRABALHO  —  PREENCHER o que estiver marcado
+% ---------------------------------------------------------------------------
+\titulo{TenantForge: um \textit{operator} Kubernetes para provisionamento declarativo de \textit{multi-tenancy}}
+\autor{Santiago Rosa}
+\local{PREENCHER: Cidade}
+\data{2026}
+\instituicao{PREENCHER: Instituição
+  \par
+  PREENCHER: Unidade/Faculdade
+  \par
+  PREENCHER: Curso}
+\tipotrabalho{Trabalho de Conclusão de Curso}
+\orientador{PREENCHER: Prof. Nome do Orientador}
+%\coorientador{PREENCHER}
+
+\preambulo{\imprimirtipotrabalho{} apresentado ao curso de
+PREENCHER: Curso{} da PREENCHER: Instituição, como requisito
+parcial para a obtenção do título de PREENCHER: Bacharel em ....}
+
+% ---------------------------------------------------------------------------
+% Configuração de aparência do PDF
+% ---------------------------------------------------------------------------
+\definecolor{blue}{RGB}{41,5,195}
+\makeatletter
+\hypersetup{
+	pdftitle={\@title},
+	pdfauthor={\@author},
+	pdfsubject={\imprimirpreambulo},
+	pdfkeywords={KUBERNETES}{OPERATOR}{MULTI-TENANCY}{INFRAESTRUTURA DECLARATIVA},
+	colorlinks=true,
+    linkcolor=blue,
+    citecolor=blue,
+    filecolor=magenta,
+	urlcolor=blue,
+	bookmarksdepth=4
+}
+\makeatother
+
+\setlength{\parindent}{1.3cm}		% recuo de parágrafo
+\setlength{\parskip}{0.2cm}
+\makeatletter
+\setlength{\@fptop}{5pt}
+\makeatother
+
+% ---------------------------------------------------------------------------
+\begin{document}
+
+\selectlanguage{brazil}
+\frenchspacing
+
+% ----------------------------------------------------------
+% ELEMENTOS PRÉ-TEXTUAIS
+% ----------------------------------------------------------
+\pretextual
+
+\imprimircapa
+\imprimirfolhaderosto
+
+% --- Ficha catalográfica: a biblioteca da instituição gera. Cole o PDF aqui. ---
+%\begin{fichacatalografica}
+%	\includepdf{figuras/ficha-catalografica.pdf}
+%\end{fichacatalografica}
+
+% --- Folha de aprovação ---
+\begin{folhadeaprovacao}
+  \begin{center}
+    {\ABNTEXchapterfont\large\imprimirautor}
+
+    \vspace*{\fill}\vspace*{\fill}
+    \begin{center}
+      \ABNTEXchapterfont\bfseries\Large\imprimirtitulo
+    \end{center}
+    \vspace*{\fill}
+
+    \hspace{.45\textwidth}
+    \begin{minipage}{.5\textwidth}
+        \imprimirpreambulo
+    \end{minipage}%
+    \vspace*{\fill}
+   \end{center}
+
+   Trabalho aprovado. \imprimirlocal, PREENCHER: dia de mês de 2026:
+
+   \assinatura{\textbf{\imprimirorientadorRotulo~\imprimirorientador}}
+   \assinatura{PREENCHER: Membro da banca 1}
+   \assinatura{PREENCHER: Membro da banca 2}
+
+   \begin{center}
+    \vspace*{0.5cm}
+    {\large\imprimirlocal}
+    \par
+    {\large\imprimirdata}
+    \vspace*{1cm}
+  \end{center}
+\end{folhadeaprovacao}
+
+% --- Elementos opcionais ---
+\begin{dedicatoria}
+   \vspace*{\fill}
+   \centering
+   \noindent
+   \textit{PREENCHER (opcional): dedicatória.}
+   \vspace*{\fill}
+\end{dedicatoria}
+
+\begin{agradecimentos}
+PREENCHER (opcional): agradecimentos.
+\end{agradecimentos}
+
+\begin{epigrafe}
+   \vspace*{\fill}
+   \begin{flushright}
+      \textit{``PREENCHER (opcional): epígrafe.''}
+   \end{flushright}
+\end{epigrafe}
+
+% --- Resumo (ABNT NBR 6028: parágrafo único, 150 a 500 palavras) ---
+\begin{resumo}
+A adoção do Kubernetes como plataforma padrão de execução levou organizações a
+consolidar cargas de múltiplos clientes ou equipes em \textit{clusters}
+compartilhados, modelo conhecido como \textit{soft multi-tenancy}. Nesse
+arranjo, provisionar um inquilino significa compor manualmente um conjunto de
+primitivos de baixo nível, entre eles \textit{Namespace}, \textit{ResourceQuota},
+\textit{LimitRange}, \textit{NetworkPolicy} e RBAC. A tarefa é repetitiva, está
+sujeita a erro humano e produz desvios de configuração que costumam ser
+percebidos apenas depois de causarem incidente. Este trabalho propõe e
+implementa o TenantForge, um \textit{operator} Kubernetes que torna o inquilino
+um recurso de primeira classe da API do \textit{cluster}, por meio de uma
+\textit{Custom Resource Definition} cujos campos expressam intenção de negócio
+em vez de configuração de infraestrutura. Um \textit{controller} escrito em Go
+com o arcabouço Kubebuilder traduz essa intenção nos primitivos correspondentes
+e os mantém convergentes de forma contínua, apoiado no modelo de reconciliação
+\textit{level-triggered} e no mecanismo de \textit{ownerReferences} do
+Kubernetes. A pesquisa é de natureza aplicada e segue o método \textit{Design
+Science Research}, no qual o artefato construído é também o instrumento de
+avaliação. A validação ocorreu em \textit{cluster} local provisionado com
+\textit{kind}, com cenários de criação, alteração e remoção deliberada de
+recursos derivados. PREENCHER: síntese dos resultados obtidos e da conclusão
+principal.
+
+\textbf{Palavras-chave}: Kubernetes. \textit{Operator}.
+\textit{Multi-tenancy}. Infraestrutura declarativa. Engenharia de plataforma.
+\end{resumo}
+
+\begin{resumo}[Abstract]
+ \begin{otherlanguage*}{english}
+   PREENCHER: versão em inglês do resumo, mantendo o mesmo conteúdo e a mesma
+   estrutura de parágrafo único.
+
+   \vspace{\onelineskip}
+   \noindent
+   \textbf{Keywords}: Kubernetes. Operator. Multi-tenancy. Declarative
+   infrastructure. Platform engineering.
+ \end{otherlanguage*}
+\end{resumo}
+
+% --- Listas ---
+\pdfbookmark[0]{\listfigurename}{lof}
+\listoffigures*
+\cleardoublepage
+
+\pdfbookmark[0]{\listtablename}{lot}
+\listoftables*
+\cleardoublepage
+
+% --- Lista de siglas (ABNT NBR 14724) ---
+\begin{siglas}
+  \item[API] \textit{Application Programming Interface}
+  \item[CNCF] \textit{Cloud Native Computing Foundation}
+  \item[CR] \textit{Custom Resource}
+  \item[CRD] \textit{Custom Resource Definition}
+  \item[DNS] \textit{Domain Name System}
+  \item[DSR] \textit{Design Science Research}
+  \item[GC] \textit{Garbage Collector}
+  \item[GVK] \textit{Group, Version, Kind}
+  \item[HNC] \textit{Hierarchical Namespace Controller}
+  \item[OPA] \textit{Open Policy Agent}
+  \item[RBAC] \textit{Role-Based Access Control}
+  \item[SIG] \textit{Special Interest Group}
+  \item[TLS] \textit{Transport Layer Security}
+  \item[YAML] \textit{YAML Ain't Markup Language}
+\end{siglas}
+
+% --- Sumário ---
+\pdfbookmark[0]{\contentsname}{toc}
+\tableofcontents*
+\cleardoublepage
+
+% ----------------------------------------------------------
+% ELEMENTOS TEXTUAIS
+% ----------------------------------------------------------
+\textual
+
+\include{capitulos/01-introducao}
+\include{capitulos/02-fundamentacao}
+\include{capitulos/03-metodologia}
+\include{capitulos/04-desenvolvimento}
+\include{capitulos/05-resultados}
+\include{capitulos/06-conclusao}
+
+% ----------------------------------------------------------
+% ELEMENTOS PÓS-TEXTUAIS
+% ----------------------------------------------------------
+\postextual
+
+\bibliography{referencias}
+
+% --- Apêndice: produção do próprio autor (ex.: código do operator) ---
+%\begin{apendicesenv}
+%\partapendices
+%\chapter{Manifesto de exemplo do recurso Tenant}
+%\end{apendicesenv}
+
+\end{document}

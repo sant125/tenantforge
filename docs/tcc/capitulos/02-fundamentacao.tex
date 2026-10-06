@@ -1,0 +1,63 @@
+\chapter{Fundamentação teórica}
+\label{cap:fundamentacao}
+
+% Matéria-prima: docs/notas-aprendizado.md, seções 2 a 10 e 14 a 16.
+% Regra ABNT NBR 10520: citação direta com mais de 3 linhas vai no ambiente
+% \begin{citacao} (recuo 4cm, fonte 10, espaçamento simples).
+
+\section{Orquestração de contêineres e a origem do Kubernetes}
+\label{sec:orquestracao}
+% Borg -> Omega -> Kubernetes \cite{verma2015,burns2016borg}.
+% Fechar com a ideia de "cluster como recurso único".
+
+\section{Arquitetura do plano de controle}
+\label{sec:plano-controle}
+% apiserver, etcd, scheduler, kube-controller-manager, kubelet.
+% Ancorar em \cite{burns2022,luksa2018}.
+
+\section{O modelo declarativo e a reconciliação}
+\label{sec:reconciliacao}
+% Notas seção 5: level-triggered vs edge-triggered, e por que o k8s é
+% level-triggered (resiliência a evento perdido, resync periódico).
+% Notas seção 4: assinatura Reconcile(ctx, req) (Result, error) e o contrato
+% de idempotência.
+
+\section{Extensibilidade: Custom Resource Definitions}
+\label{sec:crd}
+% \cite{k8sdocs-crd}: CRD cria o Kind na API; CR é a instância.
+% Notas seção 7: Scheme como tradutor Go <-> GVK; seção 15 tem o diagrama
+% das três fases do registro (bom candidato a figura).
+
+\section{Arcabouços de construção de operators}
+\label{sec:kubebuilder}
+% controller-runtime, Manager, cache/informer, client \cite{kubebuilder,hausenblas2019}.
+% Notas seção 16: quadro com cada componente gerenciado pelo Manager
+% (cache, client, leader election, health, metrics, webhook, signal handler)
+% -> virar Quadro na monografia.
+% Notas seção 9: deep copy vs lock, modelo de concorrência do cache.
+
+\section{Propriedade de objetos e coleta de lixo}
+\label{sec:ownerreferences}
+% Notas seção 14 — os dois pontos que se confundem:
+% (a) objeto cluster-scoped só aceita dono cluster-scoped (daí Tenant ser
+%     scope=Cluster) — isso NÃO é regra de RBAC;
+% (b) .Owns() roteia eventos do filho para o Reconcile do dono; o Garbage
+%     Collector age pela ownerReference, no apiserver, independente do
+%     controller estar rodando.
+
+\section{Multi-tenancy no Kubernetes}
+\label{sec:multitenancy}
+
+\subsection{Soft multi-tenancy}
+% Namespace como fronteira lógica, ResourceQuota, LimitRange, NetworkPolicy,
+% RBAC \cite{k8sdocs-multitenancy}.
+
+\subsection{Hard multi-tenancy}
+% Plano de controle por inquilino: vcluster \cite{vcluster}; isolamento de nós.
+
+\subsection{Trabalhos e projetos relacionados}
+% Capsule \cite{capsule}, HNC \cite{hnc}, Gatekeeper como camada de política
+% \cite{gatekeeper}, benchmarks do SIG Multi-Tenancy \cite{k8s-mtb},
+% Karpenter para nós dedicados \cite{karpenter}.
+% Fechar a seção com um quadro comparativo: projeto x escopo de isolamento x
+% abstração oferecida x o que o TenantForge faz de diferente.

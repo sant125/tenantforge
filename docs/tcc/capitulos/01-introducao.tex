@@ -1,0 +1,152 @@
+\chapter{Introdução}
+\label{cap:introducao}
+
+O Kubernetes se consolidou como plataforma padrão para executar aplicações em
+contêineres, e sua arquitetura tem origem documentada no Borg e no Omega,
+sistemas usados internamente pelo Google por mais de uma década
+\cite{verma2015,burns2016borg}. A diferença em relação a um servidor
+administrado manualmente está no modo de operar. O usuário não executa comandos
+que alteram o estado do sistema: ele registra na API um objeto que descreve o
+estado desejado. Componentes chamados \textit{controllers} observam esses
+objetos e trabalham continuamente para que a realidade do \textit{cluster}
+corresponda ao que foi declarado \cite{burns2022}.
+
+Esse modelo muda o que se espera de quem opera a infraestrutura. A tarefa deixa
+de ser executar um procedimento e passa a ser escrever o software que o executa.
+O padrão \textit{operator} nasceu dessa constatação \cite{philips2016} e hoje é
+descrito na documentação oficial como a forma canônica de estender a plataforma
+\cite{k8sdocs-operator}: um \textit{controller} especializado registra um novo
+tipo de recurso na API e assume o ciclo de vida daquilo que esse recurso
+representa \cite{dobies2020}.
+
+Em paralelo, poucas organizações mantêm um \textit{cluster} por cliente ou por
+equipe. O custo de operar vários planos de controle leva à divisão de um mesmo
+\textit{cluster} entre inquilinos distintos, arranjo que a documentação oficial
+chama de \textit{multi-tenancy} \cite{k8sdocs-multitenancy}. A plataforma
+oferece os primitivos que sustentam essa divisão: \textit{Namespace} para
+separação lógica, \textit{ResourceQuota} e \textit{LimitRange} para teto de
+consumo, \textit{NetworkPolicy} para restrição de tráfego e RBAC para controle
+de acesso. O que ela não oferece é uma abstração que reúna esses primitivos. Não
+existe, na API padrão, um objeto chamado \textit{Tenant}.
+
+\section{Problema}
+\label{sec:problema}
+
+Sem essa abstração, cada novo inquilino exige que alguém componha à mão um
+conjunto de objetos que só fazem sentido juntos. O procedimento é repetitivo e
+depende de conhecimento que costuma estar na cabeça de quem opera, sem registro
+em lugar nenhum. Três consequências aparecem com frequência.
+
+A primeira é a divergência entre inquilinos. Dois \textit{tenants} criados em
+momentos diferentes, ou por pessoas diferentes, acabam diferindo em pontos que
+importam, como a presença de uma política de rede restritiva ou o teto de
+memória aplicado.
+
+A segunda é o desvio de configuração, ou \textit{drift}. Objetos removidos ou
+editados fora do processo estabelecido continuam divergentes até que alguém
+perceba, o que em geral acontece durante um incidente.
+
+A terceira recai sobre quem precisa de um ambiente mas não domina a plataforma.
+No modelo manual, pedir um ambiente isolado para um cliente significa descrever
+o pedido em seletores de rótulo, classes de \textit{Ingress} e unidades de CPU,
+vocabulário que pertence a quem administra o \textit{cluster} e não a quem
+desenvolve a aplicação.
+
+A pergunta que este trabalho investiga é se as decisões de provisionamento de um
+inquilino podem ser encapsuladas em um recurso declarativo da própria API do
+Kubernetes, de modo que a consistência entre inquilinos e a correção de desvios
+passem a ser responsabilidade da plataforma, e não da disciplina de quem opera.
+
+\section{Objetivos}
+\label{sec:objetivos}
+
+\subsection{Objetivo geral}
+
+Projetar, implementar e avaliar um \textit{operator} Kubernetes, chamado
+TenantForge, capaz de provisionar e manter inquilinos em \textit{clusters}
+compartilhados a partir de uma especificação declarativa escrita em termos de
+negócio.
+
+\subsection{Objetivos específicos}
+
+\begin{alineas}
+  \item caracterizar os modelos de \textit{soft} e \textit{hard
+    multi-tenancy} no Kubernetes e identificar quais primitivos da plataforma
+    sustentam cada um deles;
+  \item descrever o modelo de extensibilidade da plataforma, cobrindo
+    \textit{Custom Resource Definitions}, \textit{Scheme}, \textit{cache},
+    \textit{Manager} e \textit{Reconciler}, e justificar por que a reconciliação
+    \textit{level-triggered} é adequada ao problema;
+  \item desenhar a \textit{Custom Resource Definition} do recurso
+    \texttt{Tenant} a partir de requisitos de negócio, de modo que seus campos
+    sejam preenchíveis por equipes sem domínio prévio da plataforma;
+  \item implementar o \textit{controller} de reconciliação em Go, com o
+    arcabouço Kubebuilder, garantindo idempotência das escritas e propriedade
+    explícita dos recursos derivados por meio de \textit{ownerReferences};
+  \item avaliar o artefato em \textit{cluster} local provisionado com
+    \textit{kind}, submetendo-o a cenários de criação, alteração de
+    especificação e remoção deliberada de recursos derivados; e
+  \item discutir as limitações do modelo implementado e delimitar o que seria
+    necessário para alcançar níveis mais estritos de isolamento.
+\end{alineas}
+
+\section{Justificativa}
+\label{sec:justificativa}
+
+Padronizar o provisionamento por meio de um recurso declarativo reduz a
+superfície de erro humano e torna auditável a configuração de cada inquilino,
+que passa a ser um objeto versionado na própria API. Um desvio deixa de exigir
+intervenção: é corrigido pelo laço de reconciliação, sem que ninguém precise
+notar o problema primeiro.
+
+Existe ainda um motivo conceitual, que orienta a fundamentação teórica deste
+trabalho. O padrão \textit{operator} costuma ser apresentado como mecanismo
+acessório, acoplado ao Kubernetes por quem precisa de comportamento não
+previsto. O funcionamento interno da plataforma mostra o contrário. A cadeia que
+liga um \textit{Deployment} a um \textit{ReplicaSet}, e este a um \textit{Pod},
+é formada por \textit{controllers} que observam um recurso, criam recursos
+derivados e registram neles a relação de propriedade, que é a mesma mecânica
+empregada aqui. O \textit{kube-controller-manager} é, em termos de arquitetura,
+o mesmo \textit{Manager} que este trabalho instancia, com a diferença de
+hospedar dezenas de \textit{Reconcilers} nativos em vez de um customizado
+\cite{hausenblas2019}. Construir um \textit{operator} exercita a arquitetura
+interna do Kubernetes em vez de contorná-la.
+
+A escolha do tema também aproxima o trabalho das competências exigidas em
+engenharia de plataforma e confiabilidade, campo em que transformar conhecimento
+operacional em software é tratado como critério de maturidade \cite{beyer2016}.
+
+\section{Delimitação do escopo}
+\label{sec:delimitacao}
+
+O artefato implementa isolamento no modelo \textit{soft multi-tenancy}, em que
+os inquilinos compartilham o mesmo plano de controle e o mesmo conjunto de nós,
+separados por fronteiras lógicas. Abordagens de \textit{hard multi-tenancy},
+como plano de controle dedicado por inquilino em \textit{clusters} virtuais
+\cite{vcluster}, são discutidas como alternativa, mas não implementadas.
+
+% DECISÃO PENDENTE: o campo nodePool (integração com Karpenter) está no CRD mas
+% a implementação não foi concluída. Ou ele entra aqui como fora de escopo, ou
+% o capítulo 4 precisa relatar a implementação completa. Decidir antes da banca.
+
+Ficam fora da implementação os \textit{webhooks} de admissão para validação e
+mutação, que exigiriam infraestrutura adicional de certificados e um servidor
+HTTPS no \textit{Manager}; a geração automática de vínculos de RBAC por
+inquilino; e a exposição de serviços por \textit{Ingress} dedicado, uma vez que
+o recorte adotado pressupõe um controlador de entrada compartilhado no
+\textit{cluster}. Cada um desses pontos é retomado no
+Capítulo~\ref{cap:conclusao}.
+
+\section{Organização do trabalho}
+\label{sec:organizacao}
+
+O Capítulo~\ref{cap:fundamentacao} apresenta a fundamentação teórica, cobrindo a
+arquitetura do Kubernetes, seu modelo de extensibilidade e os primitivos de
+isolamento que sustentam \textit{multi-tenancy}. O
+Capítulo~\ref{cap:metodologia} descreve a classificação da pesquisa e o método
+adotado para construir e avaliar o artefato. O
+Capítulo~\ref{cap:desenvolvimento} detalha o projeto da \textit{Custom Resource
+Definition} e a implementação do \textit{controller}. O
+Capítulo~\ref{cap:resultados} relata os cenários de validação e discute os
+resultados. O Capítulo~\ref{cap:conclusao} retoma a pergunta de pesquisa,
+sintetiza as contribuições e aponta os trabalhos futuros.

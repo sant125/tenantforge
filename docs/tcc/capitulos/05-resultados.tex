@@ -1,0 +1,27 @@
+\chapter{Resultados e discussão}
+\label{cap:resultados}
+
+\section{Execução dos cenários de validação}
+\label{sec:execucao-cenarios}
+% Um quadro: cenário, ação, resultado esperado, resultado observado.
+% Capturas de kubectl e trechos de log do controller como evidência.
+
+\section{Self-healing observado}
+\label{sec:self-healing}
+% Notas seção 13 — marco já registrado e testado ao vivo: Tenant -> Namespace
+% com ownerReference correta, CreateOrUpdate idempotente, e
+% .Owns(&corev1.Namespace{}) disparando o Reconcile sozinho quando o Namespace
+% é apagado na mão, recriando-o sem intervenção e sem reiniciar o processo.
+
+\section{Discussão}
+\label{sec:discussao}
+% Responder à questão da seção \ref{sec:problema} com base nas evidências.
+% Comparar com o procedimento manual: o que deixou de ser possível errar.
+% Discutir honestamente os limites: sem webhook, especificação inválida só é
+% detectada em tempo de reconciliação; isolamento é lógico, não de kernel.
+
+\section{Ameaças à validade}
+\label{sec:ameacas}
+% Ambiente de teste local (kind) com um único nó; ausência de carga real;
+% número reduzido de inquilinos; interferência de políticas de admissão
+% preexistentes no cluster compartilhado.
