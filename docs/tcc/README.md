@@ -6,9 +6,21 @@ Fonte LaTeX da monografia, em `abntex2` (classe que já implementa ABNT NBR 1472
 ## Compilar
 
 ```bash
-latexmk -pdf main.tex     # gera main.pdf
+./build-entregas.sh       # gera os 2 PDFs de entrega + o documento completo
+latexmk -pdf main.tex     # gera só o main.pdf
 latexmk -C                # limpa artefatos
 ```
+
+| PDF | Capítulos | Para quê |
+|---|---|---|
+| `entrega1-tcc-santiago.pdf` | 1 e 2 | 1ª entrega: objetivos, justificativa, fundamentação |
+| `entrega2-tcc-santiago.pdf` | 1 a 5 | 2ª entrega, cumulativa: acrescenta metodologia, requisitos e modelagem |
+| `main.pdf` | 1 a 8 | documento completo, com 6, 7 e 8 ainda em esqueleto |
+
+Os recortes saem do mesmo `main.tex`, trocando só a lista de `\include`. Referência
+cruzada entre capítulos usa número literal ("o Capítulo 6") em vez de `\ref`,
+porque um `\ref` para capítulo fora do recorte renderiza `??`. Se reordenar
+capítulos, confira esses números.
 
 Sem LaTeX na máquina? Sobe a pasta `docs/tcc` no Overleaf — `abntex2` já vem
 instalado lá, não precisa configurar nada.
