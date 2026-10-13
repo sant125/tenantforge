@@ -81,12 +81,23 @@ do \textit{cluster}, com a conta de serviço prevista.
 \section{Ambiente experimental}
 \label{sec:ambiente}
 
-Todos os cenários foram executados em \textit{cluster} local provisionado com
-\textit{kind} \cite{kind}, que executa os nós do Kubernetes como contêineres na
-própria máquina. A opção por ambiente local atende ao requisito de
-portabilidade: validar o artefato sem depender de provedor de nuvem sustenta a
-afirmação de que ele não contém dependência específica de fornecedor. As versões
-utilizadas estão na Tabela~\ref{tab:ambiente}.
+A avaliação usa dois ambientes, por uma razão de capacidade e não de
+preferência. Os cenários de isolamento lógico foram executados em
+\textit{cluster} local provisionado com \textit{kind} \cite{kind}, que executa
+os nós do Kubernetes como contêineres na própria máquina. A opção por ambiente
+local atende ao requisito de portabilidade: validar o artefato sem depender de
+provedor de nuvem sustenta a afirmação de que ele não contém dependência
+específica de fornecedor. As versões utilizadas estão na
+Tabela~\ref{tab:ambiente}.
+
+O cenário de provisionamento de nós dedicados não é executável nesse ambiente. O
+\textit{kind} não possui substrato de nuvem para criar máquinas, de modo que um
+recurso do Karpenter aplicado ali seria aceito pela API sem nunca resultar em nó
+novo, o que validaria a escrita do objeto e não o seu efeito. Esse cenário é
+avaliado em \textit{cluster} gerenciado Amazon EKS, ambiente em que o Karpenter
+tem provisionador real. A separação é deliberada: o que pode ser verificado
+localmente permanece local, e apenas o que exige infraestrutura de nuvem migra
+para ela.
 
 \begin{table}[htb]
 \caption{\label{tab:ambiente}Versões do ambiente experimental}
@@ -122,7 +133,8 @@ ameaças à validade no Capítulo 7.
 
 A avaliação é funcional e baseada em cenários. Cada cenário parte de um estado
 inicial conhecido, aplica uma ação e verifica um critério de aceite definido
-antes da execução, conforme a Tabela~\ref{tab:cenarios}. Os cenários cobrem os
+antes da execução, conforme a Tabela~\ref{tab:cenarios}. Os cenários de C1 a C6
+são executados no ambiente local e o cenário C7 no \textit{cluster} gerenciado. Os cenários cobrem os
 requisitos não funcionais de idempotência e convergência, que são as duas
 propriedades que distinguem o artefato de um procedimento de aplicação única.
 
@@ -138,6 +150,7 @@ C3 & Remover o \textit{Namespace} manualmente, com o \textit{controller} em exec
 C4 & Alterar o porte declarado. & Cota convergida para os novos limites, demais recursos inalterados. \\
 C5 & Declarar isolamento de rede. & Política restritiva aplicada, com liberação de DNS e do controlador de entrada. \\
 C6 & Remover o \textit{Tenant}. & Todos os recursos derivados removidos pelo coletor de lixo. \\
+C7 & Declarar capacidade dedicada, em \textit{cluster} EKS. & Recurso do Karpenter criado e nó efetivamente provisionado para o inquilino. \\
 \bottomrule
 \end{tabular}
 \fonte{Elaborado pelo autor.}

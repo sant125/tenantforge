@@ -125,15 +125,19 @@ separados por fronteiras lógicas. Abordagens de \textit{hard multi-tenancy},
 como plano de controle dedicado por inquilino em \textit{clusters} virtuais
 \cite{vcluster}, são discutidas como alternativa, mas não implementadas.
 
+O provisionamento de capacidade computacional dedicada por inquilino integra o
+escopo e é implementado por meio do Karpenter \cite{karpenter}, que provisiona e
+desprovisiona nós sob demanda a partir de um recurso declarativo. O suporte
+equivalente sobre os grupos de nós gerenciados de outros provedores, como o
+redimensionamento automático nativo do Google Kubernetes Engine, fica como
+evolução, por depender de mecanismo distinto de provisionamento.
+
 Ficam fora da implementação os \textit{webhooks} de admissão para validação e
 mutação, que exigiriam infraestrutura adicional de certificados e um servidor
-HTTPS no \textit{Manager}; o provisionamento de nós dedicados por inquilino,
-que depende desses mesmos \textit{webhooks} para injetar tolerância e afinidade
-nas cargas do time da aplicação, além de um \textit{cluster} de nuvem real para
-ser avaliado; a geração automática de vínculos de RBAC por inquilino; e a
-exposição de serviços por \textit{Ingress} dedicado, uma vez que o recorte
-adotado pressupõe um controlador de entrada compartilhado no \textit{cluster}. Cada um desses pontos é retomado no
-Capítulo 8.
+HTTPS no \textit{Manager}; a geração automática de vínculos de RBAC por
+inquilino; e a exposição de serviços por \textit{Ingress} dedicado, uma vez que
+o recorte adotado pressupõe um controlador de entrada compartilhado no
+\textit{cluster}. Cada um desses pontos é retomado no Capítulo 8.
 
 \section{Organização do trabalho}
 \label{sec:organizacao}
