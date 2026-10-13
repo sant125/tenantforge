@@ -61,20 +61,21 @@
 % ---------------------------------------------------------------------------
 \titulo{TenantForge: um \textit{operator} Kubernetes para provisionamento declarativo de \textit{multi-tenancy}}
 \autor{Santiago Rosa}
-\local{PREENCHER: Cidade}
+\local{Passos}
 \data{2026}
-\instituicao{PREENCHER: Instituição
+\instituicao{Universidade do Estado de Minas Gerais
   \par
-  PREENCHER: Unidade/Faculdade
+  Unidade Passos
   \par
-  PREENCHER: Curso}
+  Curso de Sistemas de Informação}
 \tipotrabalho{Trabalho de Conclusão de Curso}
-\orientador{PREENCHER: Prof. Nome do Orientador}
+\orientador{Prof. Eduardo}
 %\coorientador{PREENCHER}
 
-\preambulo{\imprimirtipotrabalho{} apresentado ao curso de
-PREENCHER: Curso{} da PREENCHER: Instituição, como requisito
-parcial para a obtenção do título de PREENCHER: Bacharel em ....}
+\preambulo{\imprimirtipotrabalho{} apresentado ao curso de Sistemas de
+Informação da Universidade do Estado de Minas Gerais, Unidade Passos, como
+requisito parcial para a obtenção do título de Bacharel em Sistemas de
+Informação.}
 
 % ---------------------------------------------------------------------------
 % Configuração de aparência do PDF
@@ -120,58 +121,62 @@ parcial para a obtenção do título de PREENCHER: Bacharel em ....}
 %	\includepdf{figuras/ficha-catalografica.pdf}
 %\end{fichacatalografica}
 
+% Folha de aprovação, dedicatória, agradecimentos e epígrafe ficam comentados
+% até a versão de defesa. Em entrega parcial eles sairiam impressos em branco.
+% Para restaurar, descomente o bloco abaixo e preencha a banca e a data.
+
 % --- Folha de aprovação ---
-\begin{folhadeaprovacao}
-  \begin{center}
-    {\ABNTEXchapterfont\large\imprimirautor}
+% \begin{folhadeaprovacao}
+%   \begin{center}
+%     {\ABNTEXchapterfont\large\imprimirautor}
 
-    \vspace*{\fill}\vspace*{\fill}
-    \begin{center}
-      \ABNTEXchapterfont\bfseries\Large\imprimirtitulo
-    \end{center}
-    \vspace*{\fill}
+%     \vspace*{\fill}\vspace*{\fill}
+%     \begin{center}
+%       \ABNTEXchapterfont\bfseries\Large\imprimirtitulo
+%     \end{center}
+%     \vspace*{\fill}
 
-    \hspace{.45\textwidth}
-    \begin{minipage}{.5\textwidth}
-        \imprimirpreambulo
-    \end{minipage}%
-    \vspace*{\fill}
-   \end{center}
+%     \hspace{.45\textwidth}
+%     \begin{minipage}{.5\textwidth}
+%         \imprimirpreambulo
+%     \end{minipage}%
+%     \vspace*{\fill}
+%    \end{center}
 
-   Trabalho aprovado. \imprimirlocal, PREENCHER: dia de mês de 2026:
+%    Trabalho aprovado. \imprimirlocal, PREENCHER: dia de mês de 2026:
 
-   \assinatura{\textbf{\imprimirorientadorRotulo~\imprimirorientador}}
-   \assinatura{PREENCHER: Membro da banca 1}
-   \assinatura{PREENCHER: Membro da banca 2}
+%    \assinatura{\textbf{\imprimirorientadorRotulo~\imprimirorientador}}
+%    \assinatura{PREENCHER: Membro da banca 1}
+%    \assinatura{PREENCHER: Membro da banca 2}
 
-   \begin{center}
-    \vspace*{0.5cm}
-    {\large\imprimirlocal}
-    \par
-    {\large\imprimirdata}
-    \vspace*{1cm}
-  \end{center}
-\end{folhadeaprovacao}
+%    \begin{center}
+%     \vspace*{0.5cm}
+%     {\large\imprimirlocal}
+%     \par
+%     {\large\imprimirdata}
+%     \vspace*{1cm}
+%   \end{center}
+% \end{folhadeaprovacao}
 
 % --- Elementos opcionais ---
-\begin{dedicatoria}
-   \vspace*{\fill}
-   \centering
-   \noindent
-   \textit{PREENCHER (opcional): dedicatória.}
-   \vspace*{\fill}
-\end{dedicatoria}
+% \begin{dedicatoria}
+%    \vspace*{\fill}
+%    \centering
+%    \noindent
+%    \textit{PREENCHER (opcional): dedicatória.}
+%    \vspace*{\fill}
+% \end{dedicatoria}
 
-\begin{agradecimentos}
-PREENCHER (opcional): agradecimentos.
-\end{agradecimentos}
+% \begin{agradecimentos}
+% PREENCHER (opcional): agradecimentos.
+% \end{agradecimentos}
 
-\begin{epigrafe}
-   \vspace*{\fill}
-   \begin{flushright}
-      \textit{``PREENCHER (opcional): epígrafe.''}
-   \end{flushright}
-\end{epigrafe}
+% \begin{epigrafe}
+%    \vspace*{\fill}
+%    \begin{flushright}
+%       \textit{``PREENCHER (opcional): epígrafe.''}
+%    \end{flushright}
+% \end{epigrafe}
 
 % --- Resumo (ABNT NBR 6028: parágrafo único, 150 a 500 palavras) ---
 \begin{resumo}
@@ -194,8 +199,10 @@ Kubernetes. A pesquisa é de natureza aplicada e segue o método \textit{Design
 Science Research}, no qual o artefato construído é também o instrumento de
 avaliação. A validação ocorreu em \textit{cluster} local provisionado com
 \textit{kind}, com cenários de criação, alteração e remoção deliberada de
-recursos derivados. PREENCHER: síntese dos resultados obtidos e da conclusão
-principal.
+recursos derivados. Os resultados até aqui indicam que a especificação
+declarativa de um inquilino é suficiente para gerar e manter convergentes os
+primitivos de isolamento correspondentes, sem intervenção manual após a
+declaração inicial.
 
 \textbf{Palavras-chave}: Kubernetes. \textit{Operator}.
 \textit{Multi-tenancy}. Infraestrutura declarativa. Engenharia de plataforma.
@@ -203,8 +210,27 @@ principal.
 
 \begin{resumo}[Abstract]
  \begin{otherlanguage*}{english}
-   PREENCHER: versão em inglês do resumo, mantendo o mesmo conteúdo e a mesma
-   estrutura de parágrafo único.
+   The adoption of Kubernetes as a standard execution platform has led
+   organizations to consolidate workloads from multiple customers or teams into
+   shared clusters, a model known as soft multi-tenancy. In this arrangement,
+   provisioning a tenant means manually composing a set of low-level primitives,
+   among them Namespace, ResourceQuota, LimitRange, NetworkPolicy and RBAC. The
+   task is repetitive, prone to human error and produces configuration drift
+   that is usually noticed only after it has caused an incident. This work
+   proposes and implements TenantForge, a Kubernetes operator that turns the
+   tenant into a first-class resource of the cluster API through a Custom
+   Resource Definition whose fields express business intent rather than
+   infrastructure configuration. A controller written in Go with the Kubebuilder
+   framework translates that intent into the corresponding primitives and keeps
+   them continuously converged, relying on the level-triggered reconciliation
+   model and on the Kubernetes ownerReferences mechanism. The research is
+   applied in nature and follows the Design Science Research method, in which
+   the artifact built is also the instrument of evaluation. Validation was
+   carried out on a local cluster provisioned with kind, covering creation,
+   update and deliberate removal of derived resources. Results so far indicate
+   that the declarative specification of a tenant is sufficient to generate and
+   keep converged the corresponding isolation primitives, with no manual
+   intervention after the initial declaration.
 
    \vspace{\onelineskip}
    \noindent

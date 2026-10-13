@@ -12,3 +12,6 @@
 *.synctex.gz
 capitulos/*.aux
 *.brf
+
+# PDFs gerados: saem do fonte, nao versiona
+*.pdf
