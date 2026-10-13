@@ -125,16 +125,14 @@ separados por fronteiras lógicas. Abordagens de \textit{hard multi-tenancy},
 como plano de controle dedicado por inquilino em \textit{clusters} virtuais
 \cite{vcluster}, são discutidas como alternativa, mas não implementadas.
 
-% DECISÃO PENDENTE: o campo nodePool (integração com Karpenter) está no CRD mas
-% a implementação não foi concluída. Ou ele entra aqui como fora de escopo, ou
-% o capítulo 4 precisa relatar a implementação completa. Decidir antes da banca.
-
 Ficam fora da implementação os \textit{webhooks} de admissão para validação e
 mutação, que exigiriam infraestrutura adicional de certificados e um servidor
-HTTPS no \textit{Manager}; a geração automática de vínculos de RBAC por
-inquilino; e a exposição de serviços por \textit{Ingress} dedicado, uma vez que
-o recorte adotado pressupõe um controlador de entrada compartilhado no
-\textit{cluster}. Cada um desses pontos é retomado no
+HTTPS no \textit{Manager}; o provisionamento de nós dedicados por inquilino,
+que depende desses mesmos \textit{webhooks} para injetar tolerância e afinidade
+nas cargas do time da aplicação, além de um \textit{cluster} de nuvem real para
+ser avaliado; a geração automática de vínculos de RBAC por inquilino; e a
+exposição de serviços por \textit{Ingress} dedicado, uma vez que o recorte
+adotado pressupõe um controlador de entrada compartilhado no \textit{cluster}. Cada um desses pontos é retomado no
 Capítulo~\ref{cap:conclusao}.
 
 \section{Organização do trabalho}

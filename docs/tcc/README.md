@@ -19,8 +19,8 @@ instalado lá, não precisa configurar nada.
 |---|---|
 | `main.tex` | preâmbulo, dados do trabalho e todos os elementos pré/pós-textuais |
 | `capitulos/01-introducao.tex` | **escrito** |
-| `capitulos/02-fundamentacao.tex` | esqueleto, com a seção de trabalhos correlatos **escrita** |
-| `capitulos/03-metodologia.tex` | esqueleto |
+| `capitulos/02-fundamentacao.tex` | **escrito** — inclui trabalhos correlatos e justificativa técnica das escolhas |
+| `capitulos/03-metodologia.tex` | **escrito** — DSR, condução, ambiente e cenários |
 | `capitulos/04-requisitos.tex` | **escrito** — RF01-RF12, RNF01-RNF08, RN01-RN07 |
 | `capitulos/05-modelagem.tex` | **escrito** — atores, casos de uso, arquitetura, fluxo de reconciliação |
 | `capitulos/06-desenvolvimento.tex` | esqueleto |
@@ -34,12 +34,14 @@ instalado lá, não precisa configurar nada.
 |---|---|---|
 | 1ª entrega: objetivos | 1.2 | pronto |
 | 1ª entrega: justificativa | 1.3 | pronto |
-| 1ª entrega: fundamentação teórica | cap. 2 | só a seção 2.7.3 escrita, resto é esqueleto |
+| 1ª entrega: fundamentação teórica | cap. 2 | pronto |
 | 1ª entrega: trabalhos correlatos | 2.7.3 | pronto, com quadro comparativo |
-| 2ª entrega: metodologia | cap. 3 | esqueleto |
+| 2ª entrega: metodologia | cap. 3 | pronto |
 | 2ª entrega: requisitos | cap. 4 | pronto |
 | 2ª entrega: modelagem | cap. 5 | pronto |
-| 2ª entrega: revisão da 1ª | caps. 1 e 2 | depende do cap. 2 |
+| 2ª entrega: revisão da 1ª | caps. 1 e 2 | pronto |
+
+Falta escrever os capítulos 6, 7 e 8, que não são cobrados nestas duas entregas.
 
 Os esqueletos têm as seções já numeradas e, em comentário `%`, o que entra em
 cada uma — inclusive de qual seção do `notas-aprendizado.md` sai o material.

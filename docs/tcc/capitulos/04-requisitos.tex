@@ -26,16 +26,19 @@ RF07 & Recriar automaticamente qualquer recurso derivado removido ou alterado fo
 RF08 & Remover em cascata todos os recursos derivados quando o \textit{Tenant} for excluído. & Implementado \\
 RF09 & Obter parâmetros operacionais a partir de um \textit{ConfigMap} externo, sem exigir nova compilação do \textit{controller}. & Implementado \\
 RF10 & Reconciliar todos os \textit{Tenants} existentes quando o \textit{ConfigMap} de configuração for alterado. & Implementado \\
-RF11 & Provisionar capacidade computacional dedicada ao inquilino quando solicitado no campo \texttt{nodePool}. & PREENCHER \\
+RF11 & Provisionar capacidade computacional dedicada ao inquilino quando solicitado no campo \texttt{nodePool}. & Trabalho futuro \\
 RF12 & Publicar o estado de cada inquilino em \texttt{status.conditions}, indicando se os recursos derivados estão convergidos. & Pendente \\
 \bottomrule
 \end{tabular}
 \fonte{Elaborado pelo autor.}
 \end{table}
 
-% RF11: a coluna "Situação" depende da decisão sobre o Karpenter. Se a
-% integração não for concluída, troque para "Não implementado" e desça o
-% requisito para trabalhos futuros, mantendo a coerência com a seção 1.4.
+% RF11 está classificado como trabalho futuro em coerência com a decisão
+% registrada nas notas de projeto: isolamento por nós dedicados exige webhook de
+% mutação para injetar tolerância e afinidade nos Pods do time da aplicação, e
+% exige cluster de nuvem real para ser testado de verdade. O campo permanece na
+% CRD porque a assinatura da API já prevê a extensão, o que deve ser dito
+% explicitamente no capítulo 6 para não parecer campo sem efeito.
 
 \section{Requisitos não funcionais}
 \label{sec:rnf}

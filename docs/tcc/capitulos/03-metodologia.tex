@@ -3,36 +3,154 @@
 
 \section{Classificação da pesquisa}
 \label{sec:classificacao}
-% Natureza aplicada; objetivo exploratório-descritivo; procedimento:
-% construção e avaliação de artefato. Ancorar em \cite{gil2017}.
+
+Quanto à natureza, a pesquisa é aplicada, pois busca gerar conhecimento voltado
+à solução de um problema concreto e identificado em ambiente de operação.
+Quanto aos objetivos, é exploratória na etapa inicial, em que se levanta como a
+plataforma e os projetos existentes tratam o isolamento entre inquilinos, e
+descritiva na etapa final, em que se relata o comportamento observado do
+artefato construído. Quanto aos procedimentos, não se trata de levantamento nem
+de estudo de caso: o procedimento é a construção de um artefato de software e a
+sua avaliação em ambiente controlado \cite{gil2017}.
 
 \section{Design Science Research como método}
 \label{sec:dsr}
-% \cite{hevner2004,wieringa2014}: o artefato é objeto e instrumento.
-% Ciclo: identificação do problema -> projeto -> construção -> avaliação ->
-% comunicação. Mapear cada etapa ao que foi efetivamente feito.
+
+A pesquisa segue o método \textit{Design Science Research}, adequado a trabalhos
+cuja contribuição é um artefato e não uma descrição de fenômeno natural
+\cite{hevner2004}. O método pressupõe que o artefato seja construído para
+resolver um problema relevante, que seja avaliado de forma rigorosa e que tanto
+o resultado quanto o processo sejam comunicados. A distinção que mais importa
+aqui é a de \citeonline{wieringa2014} entre problema de projeto, que pergunta
+como construir algo que atenda a um critério, e questão de conhecimento, que
+pergunta o que é verdade sobre o mundo. Este trabalho parte de um problema de
+projeto e dele deriva a avaliação.
+
+A Tabela~\ref{tab:dsr} relaciona cada etapa do método ao que foi efetivamente
+executado.
+
+\begin{table}[htb]
+\caption{\label{tab:dsr}Etapas do método e sua execução neste trabalho}
+\begin{tabular}{@{}p{4.0cm}p{9.6cm}@{}}
+\toprule
+\textbf{Etapa} & \textbf{Execução} \\
+\midrule
+Identificação do problema & Levantamento do procedimento manual de provisionamento de inquilinos e das falhas recorrentes associadas a ele, descritas na Seção~\ref{sec:problema}. \\
+Definição dos objetivos da solução & Tradução dessas falhas em requisitos verificáveis, apresentados no Capítulo~\ref{cap:requisitos}. \\
+Projeto e desenvolvimento & Desenho da \textit{CustomResourceDefinition} e implementação incremental do laço de reconciliação, descritos nos Capítulos~\ref{cap:modelagem} e \ref{cap:desenvolvimento}. \\
+Demonstração & Execução do artefato em \textit{cluster} local, com inquilinos de portes e níveis de isolamento distintos. \\
+Avaliação & Submissão do artefato aos cenários da Seção~\ref{sec:procedimento-avaliacao}, cada um com critério de aceite definido previamente. \\
+Comunicação & Esta monografia e o repositório público do código-fonte. \\
+\bottomrule
+\end{tabular}
+\fonte{Elaborado pelo autor, com base em \citeonline{hevner2004}.}
+\end{table}
+
+\section{Condução do desenvolvimento}
+\label{sec:conducao}
+
+O desenvolvimento foi conduzido de forma incremental, e cada incremento
+correspondeu a um primitivo do isolamento. O primeiro ciclo entregou apenas a
+criação do \textit{Namespace} com a referência de propriedade correta. Só depois
+de esse ciclo ser validado no \textit{cluster} de teste é que se acrescentou a
+política de rede, e em seguida a cota de recursos, e por fim a externalização
+dos parâmetros operacionais.
+
+A escolha por incrementos pequenos tem razão prática. Um laço de reconciliação
+que escreve quatro tipos de objeto falha de quatro maneiras diferentes, e
+depurar um comportamento emergente de observação e nova tentativa é
+consideravelmente mais difícil do que depurar uma escrita isolada. Validar cada
+primitivo antes de acrescentar o seguinte mantém o conjunto de causas possíveis
+pequeno a cada falha observada.
+
+Cada incremento seguiu a mesma sequência: alteração das estruturas Go e dos
+marcadores; regeneração dos manifestos da \textit{CRD} e das regras de RBAC pela
+ferramenta de geração de código; aplicação da definição atualizada no
+\textit{cluster}; execução do \textit{controller} fora do \textit{cluster},
+contra a API do \textit{cluster} de teste; e verificação manual dos objetos
+resultantes. O histórico do repositório preserva o registro dessa sequência, e
+cada incremento corresponde a um ponto de verificação.
+
+A execução do \textit{controller} fora do \textit{cluster} durante o
+desenvolvimento merece registro metodológico, porque muda o que está sendo
+testado. Nessa modalidade, o processo usa as credenciais do usuário e não a
+conta de serviço do \textit{operator}, de modo que as regras de RBAC geradas não
+são exercitadas. A validação dessas regras exige a execução do artefato dentro
+do \textit{cluster}, com a conta de serviço prevista.
 
 \section{Ambiente experimental}
 \label{sec:ambiente}
-% Cluster kind; versões de Go, Kubebuilder, controller-runtime e Kubernetes
-% (extrair de go.mod e `kind version` e registrar em quadro, para
-% reprodutibilidade).
-% Registrar o achado real: o cluster compartilhado já tinha OPA Gatekeeper com
-% uma K8sRequiredLabels de outro projeto exigindo a label
-% istio-injection=enabled em todo Namespace, o que bloqueou o primeiro Create
-% até a label ser adicionada pelo controller. Serve de evidência de que o
-% operator precisa coexistir com políticas de admissão preexistentes.
+
+Todos os cenários foram executados em \textit{cluster} local provisionado com
+\textit{kind} \cite{kind}, que executa os nós do Kubernetes como contêineres na
+própria máquina. A opção por ambiente local atende ao requisito de
+portabilidade: validar o artefato sem depender de provedor de nuvem sustenta a
+afirmação de que ele não contém dependência específica de fornecedor. As versões
+utilizadas estão na Tabela~\ref{tab:ambiente}.
+
+\begin{table}[htb]
+\caption{\label{tab:ambiente}Versões do ambiente experimental}
+\begin{tabular}{@{}p{6.0cm}p{7.6cm}@{}}
+\toprule
+\textbf{Componente} & \textbf{Versão} \\
+\midrule
+Go & 1.26.6 \\
+Kubebuilder & 4.15.0 \\
+\texttt{controller-runtime} & 0.24.1 \\
+\texttt{k8s.io/api} e \texttt{k8s.io/apimachinery} & 0.36.0 \\
+\textit{kind} & 0.32.0 \\
+Módulo do projeto & \texttt{github.com/sant125/tenantforge} \\
+Grupo e versão da API & \texttt{multitenancy.tenantforge.io/v1alpha1} \\
+\bottomrule
+\end{tabular}
+\fonte{Elaborado pelo autor.}
+\end{table}
+
+O \textit{cluster} utilizado não estava vazio. Ele já hospedava uma instalação
+do OPA Gatekeeper \cite{gatekeeper} com uma restrição de rótulos obrigatórios,
+oriunda de outro projeto, que exigia um rótulo específico em todo
+\textit{Namespace} criado. A primeira tentativa de criação foi rejeitada por
+essa restrição, e o artefato só passou a funcionar depois de o
+\textit{controller} aplicar o rótulo exigido. O episódio não foi planejado, mas
+é registrado aqui por duas razões. É evidência de que um \textit{controller}
+precisa coexistir com políticas de admissão já instaladas, sobre as quais não
+tem governo. E é também um fator de confusão do experimento, retomado entre as
+ameaças à validade na Seção~\ref{sec:ameacas}.
 
 \section{Procedimento de avaliação}
 \label{sec:procedimento-avaliacao}
-% Cenários executados, cada um com estado inicial, ação e critério de aceite:
-%  C1 criação do Tenant -> Namespace com ownerReference correta;
-%  C2 reaplicação do mesmo manifesto -> nenhuma alteração (idempotência);
-%  C3 remoção manual do Namespace com o controller em execução -> recriação
-%     automática, sem restart do processo (self-healing);
-%  C4 alteração de tier -> ResourceQuota convergida ao novo limite;
-%  C5 networkIsolation=Isolated -> NetworkPolicy restritiva aplicada;
-%  C6 remoção do Tenant -> remoção em cascata pelo Garbage Collector.
-% Observação metodológica: em C3 a variável foi isolada deliberadamente
-% (deleção com o processo já de pé) para não confundir self-healing com o
-% resync inicial do controller.
+
+A avaliação é funcional e baseada em cenários. Cada cenário parte de um estado
+inicial conhecido, aplica uma ação e verifica um critério de aceite definido
+antes da execução, conforme a Tabela~\ref{tab:cenarios}. Os cenários cobrem os
+requisitos não funcionais de idempotência e convergência, que são as duas
+propriedades que distinguem o artefato de um procedimento de aplicação única.
+
+\begin{table}[htb]
+\caption{\label{tab:cenarios}Cenários de avaliação}
+\begin{tabular}{@{}p{1.0cm}p{5.6cm}p{6.9cm}@{}}
+\toprule
+\textbf{Cód.} & \textbf{Ação} & \textbf{Critério de aceite} \\
+\midrule
+C1 & Criar um \textit{Tenant}. & \textit{Namespace}, cota e política de rede criados, com referência de propriedade apontando para o \textit{Tenant}. \\
+C2 & Reaplicar o mesmo manifesto sem alteração. & Nenhuma escrita efetiva no \textit{cluster}. \\
+C3 & Remover o \textit{Namespace} manualmente, com o \textit{controller} em execução. & \textit{Namespace} recriado sem reinício do processo. \\
+C4 & Alterar o porte declarado. & Cota convergida para os novos limites, demais recursos inalterados. \\
+C5 & Declarar isolamento de rede. & Política restritiva aplicada, com liberação de DNS e do controlador de entrada. \\
+C6 & Remover o \textit{Tenant}. & Todos os recursos derivados removidos pelo coletor de lixo. \\
+\bottomrule
+\end{tabular}
+\fonte{Elaborado pelo autor.}
+\end{table}
+
+O cenário C3 exige um cuidado metodológico específico. Um \textit{controller}
+reconcilia todos os objetos observados ao iniciar, o que significa que remover o
+\textit{Namespace} com o processo parado e em seguida iniciá-lo produziria a
+recriação do recurso sem que isso demonstrasse qualquer reação a evento. Para
+que o cenário meça o que se propõe, a remoção foi executada com o processo já em
+funcionamento, isolando a reação ao evento da sincronização inicial.
+
+% Lacuna conhecida: estes seis cenários mostram que o artefato funciona, não que
+% ele é melhor que o procedimento manual. Acrescentar uma comparação simples
+% (número de objetos e de linhas de manifesto por inquilino nos dois modos, e
+% tempo até a convergência) é barato e sustenta a discussão do capítulo 7.
