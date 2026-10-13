@@ -1,0 +1,201 @@
+\chapter{Modelagem}
+\label{cap:modelagem}
+
+Este capítulo apresenta a modelagem do artefato antes do detalhamento da
+implementação. A ordem segue a natureza da solução: primeiro os atores e os
+casos de uso, depois a arquitetura de componentes, e por fim o laço de
+reconciliação, que é o comportamento central do sistema.
+
+\section{Atores}
+\label{sec:atores}
+
+\begin{table}[htb]
+\caption{\label{tab:atores}Atores do sistema}
+\begin{tabular}{@{}p{4.2cm}p{9.4cm}@{}}
+\toprule
+\textbf{Ator} & \textbf{Papel} \\
+\midrule
+Engenheiro de plataforma & Instala o \textit{operator} no \textit{cluster}, mantém o \textit{ConfigMap} de parâmetros e define os limites associados a cada porte. \\
+Time solicitante & Declara e altera inquilinos por meio do manifesto do recurso \textit{Tenant}. Não precisa conhecer os primitivos que serão gerados. \\
+\textit{Controller} TenantForge & Ator de sistema. Observa os recursos e executa a reconciliação sem intervenção humana. \\
+API do Kubernetes & Ator de sistema. Persiste os objetos, notifica os observadores e executa a remoção em cascata pelo coletor de lixo. \\
+\bottomrule
+\end{tabular}
+\fonte{Elaborado pelo autor.}
+\end{table}
+
+\section{Casos de uso}
+\label{sec:casos-de-uso}
+
+\begin{figure}[htb]
+\caption{\label{fig:casos-uso}Diagrama de casos de uso}
+\begin{center}
+\begin{tikzpicture}[
+  ator/.style={draw, rounded corners, align=center, font=\small, minimum height=8mm, inner sep=3pt},
+  uc/.style={draw, ellipse, align=center, font=\scriptsize, minimum width=30mm, inner sep=2pt},
+  >=Latex
+]
+  \node[ator] (solicitante) at (0,0) {Time\\solicitante};
+  \node[ator] (plataforma) at (0,-4.6) {Engenheiro de\\plataforma};
+  \node[ator] (controller) at (11,-2.3) {\textit{Controller}\\TenantForge};
+
+  \node[uc] (uc1) at (5.5,0.9)  {UC01 Solicitar inquilino};
+  \node[uc] (uc2) at (5.5,-0.5) {UC02 Alterar porte};
+  \node[uc] (uc3) at (5.5,-1.9) {UC03 Remover inquilino};
+  \node[uc] (uc4) at (5.5,-3.3) {UC04 Consultar estado};
+  \node[uc] (uc5) at (5.5,-4.7) {UC05 Ajustar parametrização};
+  \node[uc] (uc6) at (5.5,-6.1) {UC06 Reconciliar desvio};
+
+  \draw (solicitante) -- (uc1);
+  \draw (solicitante) -- (uc2);
+  \draw (solicitante) -- (uc3);
+  \draw (solicitante) -- (uc4);
+  \draw (plataforma) -- (uc4);
+  \draw (plataforma) -- (uc5);
+  \draw (controller) -- (uc1);
+  \draw (controller) -- (uc2);
+  \draw (controller) -- (uc3);
+  \draw (controller) -- (uc5);
+  \draw (controller) -- (uc6);
+\end{tikzpicture}
+\end{center}
+\fonte{Elaborado pelo autor.}
+\end{figure}
+
+A Tabela~\ref{tab:casos-uso} detalha cada interação. O UC06 não tem ator humano
+iniciador: ele é disparado por um evento da própria API, o que distingue este
+sistema de uma aplicação acionada por requisição do usuário.
+
+\begin{table}[htb]
+\caption{\label{tab:casos-uso}Detalhamento dos casos de uso}
+\begin{tabular}{@{}p{1.3cm}p{3.5cm}p{4.2cm}p{4.6cm}@{}}
+\toprule
+\textbf{Código} & \textbf{Nome} & \textbf{Pré-condição} & \textbf{Pós-condição} \\
+\midrule
+UC01 & Solicitar inquilino & \textit{CRD} instalada e \textit{operator} em execução. & \textit{Namespace}, cota e política de rede criados e vinculados ao \textit{Tenant}. \\
+UC02 & Alterar porte & Inquilino existente. & Cota ajustada ao novo porte, demais recursos preservados. \\
+UC03 & Remover inquilino & Inquilino existente. & Todos os recursos derivados removidos em cascata. \\
+UC04 & Consultar estado & Inquilino existente. & Estado dos recursos derivados retornado ao solicitante. \\
+UC05 & Ajustar parametrização & \textit{ConfigMap} de configuração presente. & Todos os inquilinos reconciliados com os novos parâmetros. \\
+UC06 & Reconciliar desvio & Recurso derivado alterado ou removido fora do processo. & Recurso restaurado ao estado declarado. \\
+\bottomrule
+\end{tabular}
+\fonte{Elaborado pelo autor.}
+\end{table}
+
+\section{Arquitetura}
+\label{sec:arquitetura}
+
+\begin{figure}[htb]
+\caption{\label{fig:arquitetura}Arquitetura de componentes}
+\begin{center}
+\begin{tikzpicture}[
+  box/.style={draw, rounded corners, align=center, font=\small, minimum height=9mm, inner sep=4pt},
+  grupo/.style={draw, dashed, rounded corners, inner sep=6pt},
+  >=Latex, node distance=8mm
+]
+  \node[box] (user)   at (0,0)    {Time solicitante\\\scriptsize manifesto do \textit{Tenant}};
+  \node[box] (api)    at (5.4,0)  {\textit{API Server}\\\scriptsize + \textit{etcd}};
+  \node[box] (cache)  at (10.6,0.9) {\textit{Cache} e \textit{Informer}};
+  \node[box] (rec)    at (10.6,-0.9) {\textit{Reconciler}};
+  \node[grupo, fit=(cache)(rec), label={[font=\scriptsize]above:Manager TenantForge}] (mgr) {};
+
+  \node[box] (ns)     at (2.0,-3.4) {\textit{Namespace}};
+  \node[box] (quota)  at (5.4,-3.4) {\textit{ResourceQuota}};
+  \node[box] (netpol) at (9.2,-3.4) {\textit{NetworkPolicy}};
+  \node[box] (cm)     at (5.4,2.2)  {\textit{ConfigMap} de parâmetros};
+
+  \draw[->] (user) -- node[above,font=\scriptsize]{\texttt{kubectl apply}} (api);
+  \draw[->] (api.east) -- node[above,font=\scriptsize]{\textit{watch}} (cache.west);
+  \draw[->] (cache) -- node[right,font=\scriptsize]{evento} (rec);
+  \draw[->] (rec.south) to[out=270,in=0] node[above right,font=\scriptsize]{escrita} (netpol.east);
+  \draw[->] (cm) -- (api);
+  \draw[->] (api) -- (quota);
+  \draw[->] (api) -- (ns);
+\end{tikzpicture}
+\end{center}
+\fonte{Elaborado pelo autor.}
+\end{figure}
+
+O \textit{Reconciler} nunca escreve diretamente nos recursos derivados: toda
+escrita passa pelo \textit{API Server}, que persiste o objeto e notifica os
+observadores interessados. É essa indireção que permite ao mesmo laço reagir
+tanto a uma alteração feita pelo solicitante quanto a uma alteração feita por
+qualquer outro agente do \textit{cluster}.
+
+\section{Fluxo de reconciliação}
+\label{sec:fluxo-reconciliacao}
+
+% Sugestão: transformar o diagrama mermaid da seção 15 do notas-aprendizado.md
+% em figura aqui, ou deixá-lo na seção 2.4 junto da explicação do Scheme.
+
+\begin{figure}[htb]
+\caption{\label{fig:fluxo}Laço de reconciliação de um \textit{Tenant}}
+\begin{center}
+\begin{tikzpicture}[
+  passo/.style={draw, rounded corners, align=center, font=\scriptsize, text width=32mm, minimum height=10mm},
+  dec/.style={draw, diamond, aspect=2.6, align=center, font=\scriptsize, inner sep=1pt, minimum width=26mm},
+  >=Latex
+]
+  \node[passo] (ev)    at (0,0)     {Evento no \textit{Tenant} ou em recurso derivado};
+  \node[passo] (cfg)   at (0,-1.8)  {Ler \textit{ConfigMap} de parâmetros};
+  \node[passo] (get)   at (0,-3.6)  {Obter estado atual do \textit{Tenant}};
+  \node[passo] (ns)    at (0,-5.4)  {Garantir \textit{Namespace} com \textit{ownerReference}};
+
+  \node[passo] (quota) at (7,0)      {Garantir \textit{ResourceQuota} do porte};
+  \node[dec]   (iso)   at (7,-1.9)   {isolado?};
+  \node[passo] (net)   at (7,-3.7)   {Garantir \textit{NetworkPolicy}};
+  \node[passo] (fim)   at (7,-5.4)   {Encerrar reconciliação};
+
+  \draw[->] (ev) -- (cfg);
+  \draw[->] (cfg) -- (get);
+  \draw[->] (get) -- (ns);
+  \draw[->] (ns.east) -- ++(1.2,0) |- (quota.west);
+  \draw[->] (quota) -- (iso);
+  \draw[->] (iso) -- node[right,font=\scriptsize]{sim} (net);
+  \draw[->] (net) -- (fim);
+  \draw[->] (iso.east) -- ++(1.6,0) node[above,font=\scriptsize,pos=0.6]{não} |- (fim.east);
+\end{tikzpicture}
+\end{center}
+\fonte{Elaborado pelo autor.}
+\end{figure}
+
+\section{Persistência}
+\label{sec:persistencia}
+
+O sistema não define banco de dados próprio. O estado declarado e o estado
+observado são persistidos pelo \textit{API Server} no \textit{etcd}, e o esquema
+desses dados é a própria \textit{CustomResourceDefinition}, validada pelo
+servidor no momento da escrita. A modelagem de dados deste trabalho corresponde,
+portanto, à definição dos campos do recurso \textit{Tenant}, detalhada no
+Capítulo~\ref{cap:desenvolvimento}. Delegar a persistência à plataforma é
+decisão de projeto, não omissão: um armazenamento paralelo criaria uma segunda
+fonte de verdade sujeita a divergir do \textit{cluster}.
+
+\section{Interface com o usuário}
+\label{sec:interface}
+
+A interface do artefato é declarativa, e não gráfica. O usuário descreve o
+inquilino em um manifesto e o submete com \texttt{kubectl}, como mostra o
+exemplo a seguir.
+
+\begin{lstlisting}[basicstyle=\ttfamily\scriptsize, frame=single, captionpos=b, caption={Manifesto minimo de um inquilino}, label={lst:manifesto}]
+apiVersion: multitenancy.tenantforge.io/v1alpha1
+kind: Tenant
+metadata:
+  name: cliente-exemplo
+spec:
+  clientName: cliente-exemplo
+  tier: Medium
+  networkIsolation: Isolated
+\end{lstlisting}
+
+A ausência de telas é consequência do tipo de sistema, não uma lacuna de
+projeto: o artefato estende a API de uma plataforma e é consumido pelas mesmas
+ferramentas que já operam essa plataforma. O equivalente funcional de uma tela
+de listagem é a saída de \texttt{kubectl get tenants}, cujas colunas podem ser
+definidas na própria \textit{CRD} por meio de colunas adicionais de impressão.
+
+% Melhoria barata e de alto retorno visual na banca: declarar
+% additionalPrinterColumns na CRD (clientName, tier, isolamento, idade) para que
+% `kubectl get tenants` devolva uma tabela legível. Rende um print no capítulo 7.

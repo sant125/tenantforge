@@ -56,8 +56,60 @@
 % Plano de controle por inquilino: vcluster \cite{vcluster}; isolamento de nós.
 
 \subsection{Trabalhos e projetos relacionados}
-% Capsule \cite{capsule}, HNC \cite{hnc}, Gatekeeper como camada de política
-% \cite{gatekeeper}, benchmarks do SIG Multi-Tenancy \cite{k8s-mtb},
-% Karpenter para nós dedicados \cite{karpenter}.
-% Fechar a seção com um quadro comparativo: projeto x escopo de isolamento x
-% abstração oferecida x o que o TenantForge faz de diferente.
+\label{sec:correlatos}
+
+Vários projetos atacam o mesmo problema por caminhos diferentes, e o
+posicionamento deste trabalho depende de reconhecê-los com precisão.
+
+O Capsule \cite{capsule} é o correlato mais próximo. Ele também define um
+recurso chamado \textit{Tenant} e também gera cotas, políticas de rede e
+vínculos de RBAC a partir dele, com foco em agrupar vários \textit{Namespaces}
+sob um mesmo proprietário. O Hierarchical Namespace Controller \cite{hnc},
+mantido pelo SIG Multi-Tenancy, resolve um recorte menor: estabelece hierarquia
+entre \textit{Namespaces} e propaga objetos de política do pai para os filhos,
+sem introduzir o conceito de inquilino. O vcluster \cite{vcluster} parte para o
+outro extremo e executa um plano de controle completo por inquilino dentro de um
+\textit{Namespace} do \textit{cluster} hospedeiro, o que aproxima o isolamento
+do modelo \textit{hard} ao custo de operar vários planos de controle.
+
+O Crossplane \cite{crossplane} merece distinção à parte porque resolve a
+generalização do problema em vez do problema. Suas \textit{Composite Resource
+Definitions} permitem declarar uma abstração que agrupa vários recursos
+subjacentes por configuração, sem escrever um \textit{controller}. É o caminho
+natural quando a composição é estável e pode ser descrita como modelo. A
+contrapartida é que lógica condicional, validação de domínio e decisões que
+dependem do estado observado ficam limitadas ao que o motor de composição
+expressa.
+
+Convém separar desse conjunto o AWS Controllers for Kubernetes \cite{ack}, que
+expõe serviços da AWS como recursos da API do Kubernetes. Embora também seja um
+conjunto de \textit{operators} e também apresente recursos de alto nível, seu
+objetivo é traduzir APIs de nuvem para a API do \textit{cluster}, em
+correspondência próxima de um para um com os serviços de origem. Não oferece
+abstração de inquilino nem composição de primitivos de isolamento, e por isso
+entra neste trabalho como exemplo do alcance do padrão \textit{operator} em
+outro domínio, não como solução concorrente.
+
+\begin{table}[htb]
+\caption{\label{tab:correlatos}Comparação com projetos relacionados}
+\begin{tabular}{@{}p{2.6cm}p{3.9cm}p{3.3cm}p{3.4cm}@{}}
+\toprule
+\textbf{Projeto} & \textbf{Abordagem} & \textbf{Isolamento} & \textbf{Abstração de inquilino} \\
+\midrule
+Capsule & \textit{Controller} com recurso \textit{Tenant} e políticas configuráveis & \textit{Soft} & Sim, genérica \\
+HNC & Hierarquia e propagação entre \textit{Namespaces} & \textit{Soft} & Não \\
+vcluster & Plano de controle por inquilino & Próximo de \textit{hard} & Sim, por \textit{cluster} virtual \\
+Crossplane & Composição declarativa de recursos & Não se aplica & Sim, se modelada \\
+ACK & Tradução de APIs da AWS para a API do \textit{cluster} & Não se aplica & Não \\
+TenantForge & \textit{Controller} com recurso \textit{Tenant} orientado a porte de serviço & \textit{Soft} & Sim, por porte \\
+\bottomrule
+\end{tabular}
+\fonte{Elaborado pelo autor.}
+\end{table}
+
+% ATENÇÃO, este é o ponto que a banca vai cobrar: o Capsule já existe e faz
+% parte do que o TenantForge faz. A diferenciação honesta não é "faz mais
+% coisas", é o recorte: aqui a especificação é escrita em vocabulário de
+% negócio (porte contratado, isolamento sim ou não) e não em vocabulário de
+% plataforma, e a tradução porte -> limites fica no controller em vez de ficar
+% no manifesto. Escreva esse parágrafo com suas palavras e assuma a limitação.

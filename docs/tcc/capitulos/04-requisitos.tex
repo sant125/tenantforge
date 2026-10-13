@@ -1,0 +1,85 @@
+\chapter{Requisitos}
+\label{cap:requisitos}
+
+Os requisitos a seguir foram levantados a partir do procedimento manual que o
+artefato substitui. Cada um descreve um comportamento que hoje depende de
+alguém executar um passo correto, e que passa a ser responsabilidade do
+\textit{controller}. Os códigos seguem o padrão RF para requisitos funcionais,
+RNF para não funcionais e RN para regras de negócio.
+
+\section{Requisitos funcionais}
+\label{sec:rf}
+
+\begin{table}[htb]
+\caption{\label{tab:rf}Requisitos funcionais}
+\begin{tabular}{@{}p{1.4cm}p{10.6cm}p{1.6cm}@{}}
+\toprule
+\textbf{Código} & \textbf{Descrição} & \textbf{Situação} \\
+\midrule
+RF01 & Criar um \textit{Namespace} dedicado para cada \textit{Tenant}, nomeado a partir do recurso. & Implementado \\
+RF02 & Rotular o \textit{Namespace} criado com a chave \texttt{tenantforge.io/tenant}, permitindo identificar o inquilino a que pertence. & Implementado \\
+RF03 & Aplicar \textit{ResourceQuota} ao \textit{Namespace} de acordo com o porte declarado no campo \texttt{tier}. & Implementado \\
+RF04 & Aplicar \textit{NetworkPolicy} restritiva quando o inquilino declarar isolamento de rede. & Implementado \\
+RF05 & Permitir, na política restritiva, o egresso de DNS e o ingresso originado do controlador de entrada do \textit{cluster}. & Implementado \\
+RF06 & Registrar a relação de propriedade entre o \textit{Tenant} e cada recurso derivado por meio de \textit{ownerReference}. & Implementado \\
+RF07 & Recriar automaticamente qualquer recurso derivado removido ou alterado fora do processo. & Implementado \\
+RF08 & Remover em cascata todos os recursos derivados quando o \textit{Tenant} for excluído. & Implementado \\
+RF09 & Obter parâmetros operacionais a partir de um \textit{ConfigMap} externo, sem exigir nova compilação do \textit{controller}. & Implementado \\
+RF10 & Reconciliar todos os \textit{Tenants} existentes quando o \textit{ConfigMap} de configuração for alterado. & Implementado \\
+RF11 & Provisionar capacidade computacional dedicada ao inquilino quando solicitado no campo \texttt{nodePool}. & PREENCHER \\
+RF12 & Publicar o estado de cada inquilino em \texttt{status.conditions}, indicando se os recursos derivados estão convergidos. & Pendente \\
+\bottomrule
+\end{tabular}
+\fonte{Elaborado pelo autor.}
+\end{table}
+
+% RF11: a coluna "Situação" depende da decisão sobre o Karpenter. Se a
+% integração não for concluída, troque para "Não implementado" e desça o
+% requisito para trabalhos futuros, mantendo a coerência com a seção 1.4.
+
+\section{Requisitos não funcionais}
+\label{sec:rnf}
+
+\begin{table}[htb]
+\caption{\label{tab:rnf}Requisitos não funcionais}
+\begin{tabular}{@{}p{1.4cm}p{5.2cm}p{6.8cm}@{}}
+\toprule
+\textbf{Código} & \textbf{Descrição} & \textbf{Critério de verificação} \\
+\midrule
+RNF01 & Idempotência. Reaplicar a mesma especificação não deve produzir escrita no \textit{cluster}. & Segunda aplicação do mesmo manifesto retorna \texttt{unchanged} para todos os recursos derivados. \\
+RNF02 & Convergência. Um desvio deve ser corrigido sem intervenção humana. & Recurso derivado removido manualmente é recriado sem reinício do processo do \textit{controller}. \\
+RNF03 & Disponibilidade. A indisponibilidade de uma réplica do \textit{controller} não pode interromper a reconciliação. & Com \textit{leader election} habilitado e duas réplicas, a queda do líder transfere a liderança e a reconciliação prossegue. \\
+RNF04 & Observabilidade. O comportamento do laço deve ser auditável. & Registro estruturado por reconciliação e \textit{endpoint} de métricas disponível em \texttt{/metrics}. \\
+RNF05 & Portabilidade. O artefato não deve depender de um provedor de nuvem específico. & Execução completa dos cenários de validação em \textit{cluster} local provisionado com \textit{kind}. \\
+RNF06 & Privilégio mínimo. O \textit{controller} deve operar com as menores permissões possíveis. & As regras de RBAC geradas cobrem apenas os verbos e recursos efetivamente usados pelo laço. \\
+RNF07 & Evolução da API. A especificação do recurso deve poder mudar sem quebrar instâncias existentes. & Recurso publicado em versão \texttt{v1alpha1}, com campos novos marcados como opcionais. \\
+RNF08 & Usabilidade. A especificação deve ser preenchível por quem não administra o \textit{cluster}. & O manifesto mínimo de um inquilino não contém nenhum campo que exija conhecimento de primitivos do Kubernetes. \\
+\bottomrule
+\end{tabular}
+\fonte{Elaborado pelo autor.}
+\end{table}
+
+\section{Regras de negócio}
+\label{sec:rn}
+
+\begin{table}[htb]
+\caption{\label{tab:rn}Regras de negócio}
+\begin{tabular}{@{}p{1.4cm}p{12.2cm}@{}}
+\toprule
+\textbf{Código} & \textbf{Descrição} \\
+\midrule
+RN01 & O identificador do cliente deve respeitar o formato de nome de recurso do Kubernetes, com no máximo 63 caracteres e apenas letras minúsculas, dígitos e hífen. \\
+RN02 & O porte do inquilino é restrito aos valores \texttt{Small}, \texttt{Medium} e \texttt{Large}, e cada valor corresponde a um par fixo de limites de CPU e memória. \\
+RN03 & O nível de isolamento de rede é restrito aos valores \texttt{Open} e \texttt{Isolated}. \\
+RN04 & O recurso \textit{Tenant} tem escopo de \textit{cluster}, pois um objeto de escopo de \textit{cluster} como o \textit{Namespace} só aceita proprietário de mesmo escopo. \\
+RN05 & O \textit{Namespace} do inquilino recebe o mesmo nome do recurso \textit{Tenant}, o que garante unicidade dentro do \textit{cluster}. \\
+RN06 & No nível \texttt{Isolated}, o tráfego permitido se limita ao interior do próprio \textit{Namespace}, ao egresso de DNS e ao ingresso vindo do controlador de entrada identificado por par de rótulo e valor configurável. \\
+RN07 & A ausência do \textit{ConfigMap} de configuração interrompe a reconciliação e registra erro, em vez de aplicar valores padrão silenciosamente. \\
+\bottomrule
+\end{tabular}
+\fonte{Elaborado pelo autor.}
+\end{table}
+
+% RN07 descreve o comportamento atual do código. Vale discutir no capítulo 7 se
+% abortar é a decisão certa: um ConfigMap apagado por engano hoje paralisa a
+% reconciliação de todos os inquilinos, inclusive os que já estavam corretos.
