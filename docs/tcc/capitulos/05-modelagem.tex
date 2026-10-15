@@ -190,11 +190,30 @@ spec:
   networkIsolation: Isolated
 \end{lstlisting}
 
-A ausência de telas é consequência do tipo de sistema, não uma lacuna de
-projeto: o artefato estende a API de uma plataforma e é consumido pelas mesmas
-ferramentas que já operam essa plataforma. O equivalente funcional de uma tela
-de listagem é a saída de \texttt{kubectl get tenants}, cujas colunas podem ser
-definidas na própria \textit{CRD} por meio de colunas adicionais de impressão.
+Para quem opera a plataforma, essa é a interface adequada. O artefato estende a
+API do Kubernetes e é consumido pelas mesmas ferramentas que já operam o
+\textit{cluster}, de modo que o equivalente funcional de uma tela de listagem é
+a saída de \texttt{kubectl get tenants}, cujas colunas podem ser definidas na
+própria \textit{CRD} por meio de colunas adicionais de impressão.
+
+Para o público que o objetivo deste trabalho nomeia, porém, a ausência de telas
+é uma limitação, e convém registrá-la como tal em vez de apresentá-la como
+decisão de projeto. Escrever um manifesto em YAML e submetê-lo com
+\texttt{kubectl} permanece vocabulário e ferramental de Kubernetes, ainda que o
+conteúdo do manifesto esteja em termos de negócio. O que a
+\textit{CustomResourceDefinition} entrega hoje é a redução do problema: em vez
+de conhecer os primitivos de isolamento e a interação entre eles, o solicitante
+preenche quatro campos, um deles opcional. O que falta é o último trecho, a
+interface que dispensa o arquivo.
+
+Vale notar que a ordem dessas duas etapas importa, e que ela é favorável. Uma
+interface construída diretamente sobre os primitivos teria de reproduzir no
+próprio formulário a lógica de composição, decidindo quais objetos criar e com
+quais valores. Sobre o recurso \texttt{Tenant}, o formulário tem quatro campos e
+a composição permanece no \textit{controller}, que é onde ela pode ser testada.
+A abstração é, portanto, pré-condição da interface, e não um substituto dela.
+Uma interface que crie e atualize objetos \texttt{Tenant} pela API fica
+registrada entre os trabalhos futuros do Capítulo 8.
 
 % Melhoria barata e de alto retorno visual na banca: declarar
 % additionalPrinterColumns na CRD (clientName, tier, isolamento, idade) para que

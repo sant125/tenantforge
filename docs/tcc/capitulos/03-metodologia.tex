@@ -117,17 +117,6 @@ Grupo e versão da API & \texttt{multitenancy.tenantforge.io/v1alpha1} \\
 \fonte{Elaborado pelo autor.}
 \end{table}
 
-O \textit{cluster} utilizado não estava vazio. Ele já hospedava uma instalação
-do OPA Gatekeeper \cite{gatekeeper} com uma restrição de rótulos obrigatórios,
-oriunda de outro projeto, que exigia um rótulo específico em todo
-\textit{Namespace} criado. A primeira tentativa de criação foi rejeitada por
-essa restrição, e o artefato só passou a funcionar depois de o
-\textit{controller} aplicar o rótulo exigido. O episódio não foi planejado, mas
-é registrado aqui por duas razões. É evidência de que um \textit{controller}
-precisa coexistir com políticas de admissão já instaladas, sobre as quais não
-tem governo. E é também um fator de confusão do experimento, retomado entre as
-ameaças à validade no Capítulo 7.
-
 \section{Procedimento de avaliação}
 \label{sec:procedimento-avaliacao}
 
