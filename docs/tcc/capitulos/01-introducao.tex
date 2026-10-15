@@ -85,7 +85,9 @@ negócio.
     explícita dos recursos derivados por meio de \textit{ownerReferences};
   \item avaliar o artefato em \textit{cluster} local provisionado com
     \textit{kind}, submetendo-o a cenários de criação, alteração de
-    especificação e remoção deliberada de recursos derivados; e
+    especificação e remoção deliberada de recursos derivados, e em
+    \textit{cluster} gerenciado Amazon EKS no cenário que depende de
+    provisionamento real de nós; e
   \item discutir as limitações do modelo implementado e delimitar o que seria
     necessário para alcançar níveis mais estritos de isolamento.
 \end{alineas}
@@ -120,10 +122,17 @@ operacional em software é tratado como critério de maturidade \cite{beyer2016}
 \label{sec:delimitacao}
 
 O artefato implementa isolamento no modelo \textit{soft multi-tenancy}, em que
-os inquilinos compartilham o mesmo plano de controle e o mesmo conjunto de nós,
-separados por fronteiras lógicas. Abordagens de \textit{hard multi-tenancy},
-como plano de controle dedicado por inquilino em \textit{clusters} virtuais
-\cite{vcluster}, são discutidas como alternativa, mas não implementadas.
+os inquilinos compartilham o mesmo plano de controle e a separação é sustentada
+por objetos de política avaliados por componentes compartilhados. Abordagens de
+\textit{hard multi-tenancy}, como plano de controle dedicado por inquilino em
+\textit{clusters} virtuais \cite{vcluster} ou substituição do limite de
+execução do contêiner por uma máquina virtual leve, são discutidas como
+alternativa, mas não implementadas. A classificação se mantém mesmo quando o
+inquilino recebe nós dedicados, pela razão desenvolvida na Seção 2.7.3: a
+dedicação de capacidade reduz o alcance de uma falha, e não transfere para fora
+do plano de controle compartilhado a decisão sobre o que cada inquilino pode
+fazer. O modelo de ameaça adotado é, portanto, o de equipes de uma mesma
+organização, e não o de clientes mutuamente desconfiados.
 
 O provisionamento de capacidade computacional dedicada por inquilino integra o
 escopo e é implementado por meio do Karpenter \cite{karpenter}, que provisiona e
@@ -132,12 +141,21 @@ equivalente sobre os grupos de nós gerenciados de outros provedores, como o
 redimensionamento automático nativo do Google Kubernetes Engine, fica como
 evolução, por depender de mecanismo distinto de provisionamento.
 
-Ficam fora da implementação os \textit{webhooks} de admissão para validação e
-mutação, que exigiriam infraestrutura adicional de certificados e um servidor
-HTTPS no \textit{Manager}; a geração automática de vínculos de RBAC por
-inquilino; e a exposição de serviços por \textit{Ingress} dedicado, uma vez que
-o recorte adotado pressupõe um controlador de entrada compartilhado no
-\textit{cluster}. Cada um desses pontos é retomado no Capítulo 8.
+Integra também o escopo o \textit{webhook} de admissão para mutação, acionado
+na criação de cargas de trabalho para injetar nelas os seletores e as
+tolerâncias que as direcionam aos nós do inquilino. Sem ele, essas definições
+teriam de ser escritas pelo time da aplicação, o que contraria o próprio
+objetivo de poupar esse público do vocabulário da plataforma. A contrapartida
+assumida é a infraestrutura que um \textit{webhook} exige: um servidor HTTPS no
+\textit{Manager} e a gestão do certificado que a API usa para confiar nele.
+
+Ficam fora da implementação a validação de admissão que rejeitaria uma carga
+declarando tolerância à marcação de outro inquilino, discutida na Seção 2.7.3
+como o que separa a dedicação de nós de uma fronteira de segurança; a geração
+automática de vínculos de RBAC por inquilino; e a exposição de serviços por
+\textit{Ingress} dedicado, uma vez que o recorte adotado pressupõe um
+controlador de entrada compartilhado no \textit{cluster}. Cada um desses pontos
+é retomado no Capítulo 8.
 
 \section{Organização do trabalho}
 \label{sec:organizacao}

@@ -174,9 +174,16 @@ independentes.
 \label{sec:multitenancy}
 
 A documentação da plataforma trata \textit{multi-tenancy} como um espectro, e
-não como um recurso que se liga ou desliga \cite{k8sdocs-multitenancy}. A
-posição nesse espectro depende de quanto do sistema é compartilhado entre
-inquilinos e de qual é o modelo de ameaça considerado.
+não como um recurso que se liga ou desliga \cite{k8sdocs-multitenancy}. Convém,
+porém, enunciar o critério que define a posição nesse espectro, porque ele não é
+a quantidade de recursos dedicados a cada inquilino. O critério é onde está a
+fronteira de autorização e qual modelo de ameaça ela precisa suportar. No modelo
+\textit{soft}, a fronteira é avaliada dentro de um plano de controle
+compartilhado, a partir de objetos de política, e os inquilinos pertencem a um
+mesmo domínio administrativo, sendo presumidos não hostis. No modelo
+\textit{hard}, a fronteira é estrutural e o inquilino é presumido potencialmente
+hostil. Os testes de conformidade mantidos pelo SIG Multi-Tenancy organizam-se
+justamente em torno dessa presunção \cite{k8s-mtb}.
 
 \subsection{Soft multi-tenancy}
 \label{sec:soft}
@@ -192,29 +199,103 @@ restringe o tráfego permitido na entrada e na saída
 \textit{plugin} de rede do \textit{cluster} implementá-la. O RBAC controla quem
 pode executar qual operação sobre qual recurso \cite{k8sdocs-rbac}.
 
-A fronteira desse modelo é o núcleo compartilhado. Como todos os inquilinos
-executam sobre o mesmo sistema operacional e o mesmo plano de controle, uma
-falha de isolamento no nível do núcleo ou uma permissão excessiva no plano de
-controle atravessa a separação lógica.
+Os quatro têm a mesma natureza: são objetos declarados na API e interpretados
+por um componente compartilhado. Quem decide se uma requisição é permitida é o
+servidor de API, avaliando regras de RBAC; quem decide se um pacote passa é o
+\textit{plugin} de rede, avaliando as políticas que leu da mesma API. A
+separação entre inquilinos existe, portanto, enquanto esse código estiver
+correto e enquanto as políticas estiverem bem escritas. Uma permissão excessiva
+em um \textit{ClusterRole}, ou uma falha de isolamento no núcleo compartilhado
+pelos contêineres, atravessa a fronteira lógica inteira.
 
 \subsection{Hard multi-tenancy}
 \label{sec:hard}
 
-No modelo \textit{hard}, a separação é estrutural. Uma abordagem é dar a cada
-inquilino um plano de controle próprio, como fazem os \textit{clusters} virtuais
-\cite{vcluster}. Outra é separar a capacidade computacional, dedicando nós a
-cada inquilino.
+No modelo \textit{hard}, a separação é estrutural, e há duas famílias de
+abordagem. A primeira dá a cada inquilino um plano de controle próprio, seja um
+\textit{cluster} por inquilino, seja um \textit{cluster} virtual hospedado
+dentro de outro \cite{vcluster}. O efeito é que não existe fronteira a ser
+atravessada no plano de controle, porque não há objeto de um inquilino visível
+na API do outro. A segunda substitui o limite de execução do contêiner, trocando
+o núcleo compartilhado por um núcleo de aplicação dedicado, como no gVisor
+\cite{gvisor}, ou por uma máquina virtual leve por carga, como no Kata
+Containers \cite{kata}. Em ambos os casos o custo é explícito: mais planos de
+controle a operar, ou mais sobrecarga por carga executada.
 
-A separação por nós ilustra bem por que o modelo é mais caro. São necessários
-dois mecanismos complementares: uma marcação de repulsa no nó, que impede o
-agendamento de cargas que não a tolerem, e uma afinidade declarada na carga, que
-a atrai para aqueles nós. Um sem o outro não resolve, porque a marcação não
-atrai e a afinidade não repele. O problema é que ambos precisam constar na
-especificação da carga, escrita pelo time da aplicação, que é justamente o
-público que não deveria precisar conhecer esses detalhes. A saída conhecida é
-interceptar a criação da carga com um \textit{webhook} de mutação e injetar
-essas definições automaticamente, o que acrescenta à solução um servidor HTTPS e
-toda a gestão de certificados associada.
+\subsection{Isolamento de nós e o limite da classificação}
+\label{sec:nos-dedicados}
+
+Dedicar nós a um inquilino é uma medida frequentemente associada ao modelo
+\textit{hard}, e vale examinar por que ela não é suficiente para caracterizá-lo.
+
+O mecanismo exige duas metades complementares: uma marcação de repulsa no nó,
+que impede o agendamento de cargas que não a tolerem, e uma afinidade declarada
+na carga, que a atrai para aqueles nós. Uma sem a outra não resolve, porque a
+marcação não atrai e a afinidade não repele. O problema prático é que a segunda
+metade precisa constar na especificação da carga, escrita pelo time da
+aplicação, que é justamente o público que não deveria precisar conhecer esses
+detalhes. A saída conhecida é interceptar a criação da carga com um
+\textit{webhook} de mutação, registrado na API e acionado antes da persistência
+do objeto, e injetar essas definições automaticamente \cite{k8sdocs-admission}.
+
+Resolvido o agendamento, quatro elementos permanecem compartilhados, e são eles
+que mantêm o arranjo no modelo \textit{soft}.
+
+O primeiro é o armazenamento de estado. Os objetos de todos os inquilinos vivem
+no mesmo \textit{etcd}, atrás do mesmo servidor de API, e o que separa um do
+outro continua a ser a avaliação de regras de autorização. Isso é código em
+execução, não limite estrutural.
+
+O segundo é o conjunto de recursos de escopo de \textit{cluster}, que forma um
+espaço de nomes único. \textit{CustomResourceDefinitions},
+\textit{ClusterRoles}, \textit{StorageClasses}, \textit{IngressClasses},
+\textit{PriorityClasses} e os próprios registros de \textit{webhook} de admissão
+não pertencem a \textit{Namespace} nenhum. O que impede um inquilino de
+interferir nesses objetos é política de acesso, não arquitetura.
+
+O terceiro é a identidade do nó. Um nó dedicado continua executando um
+\textit{kubelet} com credencial válida no \textit{cluster} compartilhado. O que
+impede esse \textit{kubelet}, se comprometido, de ler o \textit{Secret} de outro
+inquilino é o autorizador de nós combinado ao controlador de admissão
+\textit{NodeRestriction} \cite{k8sdocs-nodeauth}, ou seja, mais uma vez
+autorização avaliada no plano compartilhado. A dedicação de nós reduz o alcance
+de uma fuga de contêiner, porque a máquina invadida hospeda apenas cargas do
+mesmo inquilino, mas não remove o acesso à API que o nó legitimamente possui.
+
+O quarto é o conjunto de componentes no caminho de dados. O \textit{plugin} de
+rede que implementa a \textit{NetworkPolicy}, o servidor de DNS, o
+\textit{driver} CSI que anexa os volumes, o controlador de entrada e o próprio
+\textit{operator} são instâncias únicas com privilégio amplo. Daí decorre uma
+observação que também vale para o armazenamento dedicado por inquilino:
+reservar volumes separados isola os dados em repouso, mas a requisição que
+provisiona o volume é autorizada pelo servidor de API compartilhado e atendida
+por um \textit{driver} compartilhado. Vale notar ainda que a
+\textit{ResourceQuota} limita CPU, memória e contagem de objetos, e não a vazão
+de requisições à API nem a carga sobre o \textit{etcd}, de modo que a
+interferência entre vizinhos não desaparece com a dedicação de nós: ela muda de
+camada.
+
+Há um último ponto, de ordem conceitual, que separa a conveniência da fronteira.
+Um \textit{webhook} de mutação injeta um valor padrão na carga, e valor padrão
+não é imposição. Sem a contraparte de validação, uma carga que declare
+explicitamente a tolerância à marcação de outro inquilino é aceita e agendada
+sobre os nós dele. Transformar a dedicação de nós em fronteira de verdade exige
+rejeitar essa declaração, o que é validação, e é nesse ponto que o arranjo
+começa a demandar o modelo de ameaça hostil característico do modelo
+\textit{hard}.
+
+A conclusão que orienta este trabalho é que dedicar nós e volumes reduz o raio
+de alcance de uma falha e elimina a interferência de desempenho no nível do nó,
+o que é ganho concreto, mas não altera quem decide o que cada inquilino pode
+fazer. Por isso o artefato permanece classificado como \textit{soft
+multi-tenancy}, no arranjo que a documentação oficial descreve como múltiplas
+equipes de uma mesma organização, e não múltiplos clientes mutuamente
+desconfiados \cite{k8sdocs-multitenancy}.
+
+% A política de falha do webhook (Fail ou Ignore) é decisão de projeto com
+% consequência operacional direta: Fail bloqueia a criação de Pods quando o
+% webhook está fora, Ignore deixa a carga ser agendada em qualquer nó sem aviso.
+% Isso pertence ao capítulo 6, junto da gestão de certificados.
 
 \subsection{Trabalhos e projetos relacionados}
 \label{sec:correlatos}
@@ -270,7 +351,7 @@ HNC & Hierarquia e propagação entre \textit{Namespaces}. Projeto arquivado & \
 vcluster & Plano de controle por inquilino & Próximo de \textit{hard} & Um \textit{cluster} virtual por inquilino \\
 Crossplane & Composição declarativa de recursos & Não se aplica & Depende da composição modelada \\
 ACK & Tradução de APIs da AWS para a API do \textit{cluster} & Não se aplica & Não modela inquilino \\
-TenantForge & \textit{Controller} com recurso \textit{Tenant} orientado a porte de serviço & \textit{Soft} & Provisiona o ambiente a partir da declaração \\
+TenantForge & \textit{Controller} com recurso \textit{Tenant} orientado a porte de serviço & \textit{Soft}, com nós dedicados opcionais & Provisiona o ambiente a partir da declaração \\
 \bottomrule
 \end{tabular}
 \fonte{Elaborado pelo autor.}
