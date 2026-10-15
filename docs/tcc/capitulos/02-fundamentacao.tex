@@ -273,7 +273,7 @@ por um \textit{driver} compartilhado. Vale notar ainda que a
 \textit{ResourceQuota} limita CPU, memória e contagem de objetos, e não a vazão
 de requisições à API nem a carga sobre o \textit{etcd}, de modo que a
 interferência entre vizinhos não desaparece com a dedicação de nós: ela muda de
-camada.
+camada, e passa a depender do mecanismo tratado na Seção 2.7.4.
 
 Há um último ponto, de ordem conceitual, que separa a conveniência da fronteira.
 Um \textit{webhook} de mutação injeta um valor padrão na carga, e valor padrão
@@ -296,6 +296,54 @@ desconfiados \cite{k8sdocs-multitenancy}.
 % consequência operacional direta: Fail bloqueia a criação de Pods quando o
 % webhook está fora, Ignore deixa a carga ser agendada em qualquer nó sem aviso.
 % Isso pertence ao capítulo 6, junto da gestão de certificados.
+
+\subsection{Equidade no acesso ao servidor de API}
+\label{sec:apf}
+
+O mesmo raciocínio se aplica à camada para a qual a \textit{ResourceQuota} não
+oferece controle, e vale desenvolvê-la porque a plataforma tem um mecanismo
+próprio para ela, tão declarativo quanto os demais primitivos de isolamento.
+
+O \textit{API Priority and Fairness}, estável desde a versão 1.29 do Kubernetes,
+classifica cada requisição recebida pelo servidor de API por meio de dois
+recursos de escopo de \textit{cluster} \cite{k8sdocs-apf}. A
+\textit{PriorityLevelConfiguration} define um nível de prioridade, com a fração
+do orçamento de concorrência do servidor que lhe cabe e com o tratamento do
+excedente, que pode ser enfileirado ou rejeitado de imediato com o código HTTP
+429. A \textit{FlowSchema} associa requisições a um desses níveis, segundo o
+usuário, o grupo ou a conta de serviço que as emite.
+
+O que torna esse par relevante para \textit{multi-tenancy} é o distinguidor de
+fluxo declarado na \textit{FlowSchema}. Um fluxo é identificado pelo nome da
+\textit{FlowSchema} que casou com a requisição somado ao valor do distinguidor,
+que pode ser o usuário requisitante, o \textit{Namespace} de destino, ou nada.
+Com o distinguidor por \textit{Namespace}, as requisições de cada inquilino
+passam a formar um fluxo próprio dentro do mesmo nível de prioridade, e deixam
+de competir em uma fila única.
+
+O enfileiramento entre fluxos usa \textit{shuffle sharding}: cada fluxo é
+mapeado em um subconjunto sorteado das filas disponíveis, e a requisição entra
+na menor fila desse subconjunto. Dois fluxos distintos raramente coincidem em
+todas as filas sorteadas, de modo que um fluxo intenso degrada poucos outros em
+vez de degradar todos. O efeito é probabilístico, e não absoluto, o que importa
+registrar porque desloca a questão para o ajuste dos parâmetros. A própria
+documentação apresenta o cálculo: com doze filas sorteadas entre trinta e duas
+disponíveis, um fluxo de baixa intensidade que dispute com dezesseis fluxos
+intensos é prejudicado com probabilidade de aproximadamente 99\%, enquanto dez
+filas sorteadas entre sessenta e quatro reduzem essa probabilidade para perto de
+50\% \cite{k8sdocs-apf}.
+
+O enquadramento desse mecanismo neste trabalho exige o mesmo cuidado aplicado à
+dedicação de nós, e por isso ele ilustra bem o argumento da seção. A equidade no
+acesso ao plano de controle existe, é declarada em objetos da própria API e pode
+ser diferenciada por inquilino. Mas \textit{FlowSchema} e
+\textit{PriorityLevelConfiguration} são recursos de escopo de \textit{cluster},
+mantidos por quem administra o \textit{cluster}, e o servidor de API restaura os
+objetos de configuração sugeridos que forem removidos, respeitando alteração de
+especificação apenas naqueles anotados para tal \cite{k8sdocs-apf}. Quem recebe
+a fatia de concorrência não é quem a define. O mecanismo distribui um recurso
+compartilhado de forma mais justa e, ao fazê-lo, confirma que o recurso
+permanece compartilhado e que a decisão permanece centralizada.
 
 \subsection{Trabalhos e projetos relacionados}
 \label{sec:correlatos}
