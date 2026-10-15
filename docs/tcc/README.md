@@ -47,7 +47,7 @@ instalado lá, não precisa configurar nada.
 | 1ª entrega: objetivos | 1.2 | pronto |
 | 1ª entrega: justificativa | 1.3 | pronto |
 | 1ª entrega: fundamentação teórica | cap. 2 | pronto |
-| 1ª entrega: trabalhos correlatos | 2.7.3 | pronto, com quadro comparativo |
+| 1ª entrega: trabalhos correlatos | 2.7.4 | pronto, com quadro comparativo |
 | 2ª entrega: metodologia | cap. 3 | pronto |
 | 2ª entrega: requisitos | cap. 4 | pronto |
 | 2ª entrega: modelagem | cap. 5 | pronto |
@@ -60,16 +60,21 @@ cada uma — inclusive de qual seção do `notas-aprendizado.md` sai o material.
 
 ## Antes de entregar
 
-1. **Preencher tudo que está marcado `PREENCHER`** em `main.tex`: instituição,
-   curso, cidade, orientador, banca, data da defesa, dedicatória/agradecimentos
-   (opcionais pela norma) e o fecho do resumo.
-2. **Abstract** — o resumo em inglês está como `PREENCHER`.
-3. **Conferir as normas marcadas `% CONFERIR`** no `referencias.bib`: o ano da
-   versão vigente da NBR 14724, 10520 e 6028 muda com as revisões da ABNT, e a
-   edição do Gil também. Confirma na biblioteca da instituição.
-4. **Checar o regulamento do curso** — muita faculdade tem modelo próprio que
+1. **Nome completo do orientador** em `main.tex` (`\orientador{}`). Hoje está
+   `Prof. Eduardo`, sem sobrenome e sem titulação. É o único campo que falta e
+   aparece na folha de rosto.
+2. **Edição do Gil** marcada `% CONFERIR` no `referencias.bib`. Só afeta a 2ª
+   entrega, que é onde ele é citado (capítulo 3). As normas da ABNT estão no
+   `.bib` mas não são citadas no texto, então não entram na lista de
+   referências e o ano delas é irrelevante enquanto seguir assim.
+3. **Checar o regulamento do curso** — muita faculdade tem modelo próprio que
    sobrepõe a ABNT em capa, margens e folha de aprovação. Se o teu curso exigir
    `.docx`, o conteúdo migra sem perda: o texto está todo em arquivos separados.
+
+Já resolvido: instituição, curso, cidade, preâmbulo, resumo e abstract.
+Folha de aprovação, dedicatória, agradecimentos e epígrafe seguem comentados
+em `main.tex`, de propósito, porque imprimiriam página em branco numa entrega
+parcial. O cabeçalho do arquivo explica como religar cada um.
 
 ## Detalhes de norma que já estão resolvidos
 
