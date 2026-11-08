@@ -43,33 +43,46 @@ instalado lá, não precisa configurar nada.
 | `capitulos/08-conclusao.tex` | esqueleto |
 | `referencias.bib` | 34 entradas em ABNT NBR 6023 |
 
-## Versão .docx para revisão
+## Versão .docx
 
-O PDF é o artefato oficial. O `.docx` existe porque o orientador corrige em
-Word, e é gerado pelo `tex2docx.py` a partir dos mesmos capítulos, então não há
-cópia divergente do texto.
+O PDF do abnTeX2 e o `.docx` saem dos mesmos `.tex`, então não existe cópia
+divergente do texto. O `.docx` é gerado pelo `tex2docx.py` e segue a NBR 14724:
+capa, folha de rosto, resumo, abstract, sumário com páginas, A4 com margens
+3/2/3/2, Times New Roman 12, entrelinha 1,5, recuo de 1,25 cm, capítulo em
+página nova e numeração no alto à direita a partir da introdução.
 
-Rode `./build-entregas.sh` antes: o conversor depende dos `.aux` (para resolver
-as referências cruzadas com os números reais) e do `.bbl` da entrega (de onde
-saem as citações e a lista de referências, nas mesmas formas do PDF).
+Rode `./build-entregas.sh` antes: o conversor depende dos `.aux` (números das
+referências cruzadas) e do `.bbl` da entrega (citações e lista de referências).
 
-O que o conversor resolve, e que o pandoc sozinho erraria:
+A formatação vem de um modelo gerado pelo `abnt-reference.py`, porque o pandoc
+não tem opções de margem, fonte ou entrelinha: ele copia isso de um documento
+de referência.
+
+O que o conversor corrige, e que o pandoc sozinho erraria:
 
 | Problema | Tratamento |
 |---|---|
-| Diagramas TikZ | compilados isolados com a classe `standalone` e inseridos como PNG a 200 dpi |
+| Diagramas TikZ | compilados isolados com `standalone` e inseridos como PNG a 200 dpi |
+| `\begin{center}` na figura | removido: faz o pandoc emitir HTML cru, que o escritor de docx descarta, e a imagem sumiria |
 | `\ref` entre capítulos | substituído pelo número real lido dos `.aux` |
 | `\fonte`, `alineas`, `\citeonline` | convertidos para equivalentes que o pandoc entende |
 | Citações e referências | lidas do `.bbl`, não do citeproc |
+| Sumário | estático, com as páginas medidas em renderizações sucessivas até estabilizar |
+| Largura das colunas | imposta a partir das specs `p{Ncm}` do LaTeX, com `tblLayout` fixo e `w:tcW` por célula |
+| Legenda de figura | movida para cima da ilustração |
+| `Tabela N`, `Figura N` | numeração inserida nas legendas |
+| Cabeçalho de página | religado no `sectPr`, que o pandoc emite vazio |
 
-O citeproc com o CSL da ABNT foi testado e descartado: punha a letra de
-desambiguação antes do ano (`e2026`), não maiusculizava o sobrenome dentro do
-parêntese e errava o nome na citação textual. O `.bbl` já traz as duas formas
-que a norma pede, prontas, porque o `abntex2cite` as grava no `\abntrefinfo`.
+Duas decisões que valem registro. O citeproc com o CSL da ABNT foi testado e
+descartado: punha a letra de desambiguação antes do ano (`e2026`), não
+maiusculizava o sobrenome dentro do parêntese e errava o nome na citação
+textual. O `.bbl` já traz as duas formas prontas, porque o `abntex2cite` as
+grava no `\abntrefinfo`. E o sumário é estático em vez de campo `TOC`, porque
+campo só se resolve quando o editor atualiza, e nem todos atualizam.
 
-Limitação conhecida: o `.docx` não reproduz a formatação ABNT de página (capa,
-margens, numeração). Ele serve para revisão de texto, e as correções voltam
-para os `.tex`, que seguem sendo a fonte.
+Verificação: o `tex2docx.py` renderiza o resultado com o LibreOffice para medir
+a paginação, então um erro de geração aparece como falha de conversão. Ainda
+assim, abra uma vez no editor que o orientador usa antes de entregar.
 
 ## Mapeamento das entregas
 

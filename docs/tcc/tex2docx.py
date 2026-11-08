@@ -9,6 +9,8 @@ daria conta sozinho:
   - referencias cruzadas, resolvidas com os numeros reais que o LaTeX gravou nos
     .aux, em vez de virarem [?] no texto;
   - comandos do abnTeX2 que o pandoc desconhece (\\fonte, alineas, \\citeonline);
+  - formatacao ABNT (capa, folha de rosto, sumario, margens, fonte, entrelinha
+    e numeracao de pagina), via o modelo gerado pelo abnt-reference.py;
   - citacoes e lista de referencias, lidas do .bbl que o BibTeX ja gerou, de
     modo que o .docx usa exatamente as mesmas formas do PDF. O citeproc com CSL
     da ABNT foi testado e descartado: punha a letra de desambiguacao antes do
@@ -18,6 +20,7 @@ daria conta sozinho:
 Uso: ./tex2docx.py saida.docx 01-introducao 02-fundamentacao [...]
 """
 import re
+import shutil
 import subprocess
 import unicodedata
 import sys
@@ -147,9 +150,14 @@ def figuras(textos):
 def converte(texto, figs, refs, bib):
     for bloco, png in figs.items():
         texto = texto.replace(bloco, r"\includegraphics[width=0.95\textwidth]{%s}" % png)
-    # \fonte{} sai de dentro do table e vira paragrafo logo depois dele
-    texto = re.sub(r"\\fonte\{((?:[^{}]|\{[^{}]*\})*)\}\s*\\end\{table\}",
-                   lambda m: "\\end{table}\n\nFonte: %s\n" % m.group(1).strip(), texto)
+    # \begin{center} dentro de figure faz o pandoc emitir HTML cru no markdown,
+    # e o escritor de docx descarta HTML cru: a imagem sumiria.
+    texto = texto.replace("\\begin{center}\n", "").replace("\\end{center}\n", "")
+    # \fonte{} sai de dentro do table e da figure e vira paragrafo depois deles
+    for amb in ("table", "figure"):
+        texto = re.sub(r"\\fonte\{((?:[^{}]|\{[^{}]*\})*)\}\s*\\end\{%s\}" % amb,
+                       lambda m, a=amb: "\\end{%s}\n\nFonte: %s\n" % (a, m.group(1).strip()),
+                       texto)
     texto = re.sub(r"\\fonte\{((?:[^{}]|\{[^{}]*\})*)\}", r"Fonte: \1", texto)
     texto = texto.replace(r"\begin{alineas}", r"\begin{itemize}")
     texto = texto.replace(r"\end{alineas}", r"\end{itemize}")
@@ -158,8 +166,80 @@ def converte(texto, figs, refs, bib):
     return texto.replace("~", " ")
 
 
-def frente():
-    """Capa, folha de rosto, resumo e abstract, extraidos do main.tex."""
+QUEBRA = """```{=openxml}
+<w:p><w:r><w:br w:type="page"/></w:r></w:p>
+```"""
+
+# Fecha a primeira secao (capa ate sumario) sem cabecalho. A secao seguinte,
+# definida no modelo, tem o numero de pagina. Como o Word continua a contagem
+# entre secoes, o resultado e o que a norma pede: conta desde a capa, mostra a
+# partir da introducao.
+SECAO_SEM_NUMERO = """```{=openxml}
+<w:p><w:pPr><w:sectPr><w:pgSz w:w="11906" w:h="16838"/>
+<w:pgMar w:top="1701" w:right="1134" w:bottom="1134" w:left="1701" w:header="709" w:footer="567" w:gutter="0"/>
+</w:sectPr></w:pPr></w:p>
+```"""
+
+LARGURA = 9071  # largura util da mancha, em twips: A4 menos as margens
+
+
+def titulos(md):
+    """(nivel, numero, texto) de cada secao numerada, na ordem do documento.
+
+    A numeracao e calculada aqui e nao lida do pandoc porque o sumario precisa
+    dela antes de o docx existir.
+    """
+    contador, saida = [0, 0, 0], []
+    for linha in md.split("\n"):
+        m = re.match(r"^(#{1,3}) +(.*)$", linha)
+        if not m or "{.unnumbered}" in m.group(2):
+            continue
+        nivel = len(m.group(1))
+        contador[nivel - 1] += 1
+        for i in range(nivel, 3):
+            contador[i] = 0
+        numero = ".".join(str(x) for x in contador[:nivel])
+        texto = re.sub(r"\s*\{[^{}]*\}\s*$", "", m.group(2)).strip()
+        texto = re.sub(r"[*_]", "", texto)
+        saida.append((nivel, numero, texto))
+    return saida
+
+
+def sumario(itens, paginas):
+    """Sumario estatico, com preenchimento por pontos e numero de pagina.
+
+    Estatico de proposito: um campo TOC so se resolve quando o editor atualiza
+    os campos, e nem todos atualizam. O Google Docs, por exemplo, importa o
+    texto de reserva e o mantem.
+    """
+    linhas = []
+    for nivel, numero, texto in itens:
+        pagina = paginas.get(numero, "")
+        negrito = "<w:b/>" if nivel == 1 else ""
+        caixa = "<w:caps/>" if nivel == 1 else ""
+        rpr = ('<w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/>'
+               '%s%s<w:sz w:val="24"/></w:rPr>' % (negrito, caixa))
+        linhas.append(
+            '<w:p><w:pPr>'
+            '<w:tabs><w:tab w:val="right" w:leader="dot" w:pos="%d"/></w:tabs>'
+            '<w:spacing w:before="0" w:after="0" w:line="360" w:lineRule="auto"/>'
+            '<w:ind w:left="%d" w:firstLine="0"/><w:jc w:val="left"/></w:pPr>'
+            '<w:r>%s<w:t xml:space="preserve">%s %s</w:t></w:r>'
+            '<w:r>%s<w:tab/><w:t>%s</w:t></w:r></w:p>'
+            % (LARGURA, (nivel - 1) * 283, rpr, numero, escapa(texto), rpr, pagina))
+    return "```{=openxml}\n%s\n```" % "".join(linhas)
+
+
+def escapa(t):
+    return t.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
+def estilo(nome, texto):
+    return '::: {custom-style="%s"}\n%s\n:::' % (nome, texto)
+
+
+def frente(bloco_sumario):
+    """Capa, folha de rosto, resumo, abstract e sumario, na ordem da NBR 14724."""
     main = (BASE / "main.tex").read_text(encoding="utf-8")
 
     def campo(nome):
@@ -176,23 +256,215 @@ def frente():
         return main[ini:i - 1].strip()
 
     def bloco(padrao):
+        """Normaliza espacos dentro de cada paragrafo, preservando a separacao
+        entre eles: sem isso as palavras-chave grudam no fim do resumo."""
         m = re.search(padrao, main, re.S)
-        return m.group(1).strip() if m else ""
+        if not m:
+            return ""
+        paragrafos = re.split(r"\n\s*\n", m.group(1).strip())
+        return "\n\n".join(" ".join(x.split()) for x in paragrafos)
 
-    autor = re.sub(r"\s*\\\\\s*", ", ", campo("autor"))
-    inst = re.sub(r"\s*\\par\s*", " / ", campo("instituicao"))
-    resumo = bloco(r"\\begin\{resumo\}\s*\n(.*?)\\end\{resumo\}")
+    def md(texto):
+        """LaTeX curto (\\textit, \\textbf) para markdown."""
+        texto = re.sub(r"\\textit\{([^{}]*)\}", r"*\1*", texto)
+        texto = re.sub(r"\\textbf\{([^{}]*)\}", r"**\1**", texto)
+        return texto.replace("\\par", "").strip()
+
+    autores = [a.strip() for a in re.split(r"\\\\", campo("autor")) if a.strip()]
+    inst = [md(x) for x in re.split(r"\\par", campo("instituicao")) if x.strip()]
+    titulo = md(campo("titulo"))
+    local, ano = campo("local"), campo("data")
+    preambulo = md(campo("preambulo").replace(r"\imprimirtipotrabalho{}", campo("tipotrabalho")))
+
+    partes = []
+    # capa
+    partes.append(estilo("Capa", "\n\n".join(x.upper() for x in inst)))
+    partes.append(estilo("Capa", "\n\n".join(autores)))
+    partes.append(estilo("CapaTitulo", titulo))
+    partes.append(estilo("CapaRodape", local.upper()) + "\n\n" + estilo("Capa", ano))
+    partes.append(QUEBRA)
+    # folha de rosto
+    partes.append(estilo("Capa", "\n\n".join(autores)))
+    partes.append(estilo("CapaTitulo", titulo))
+    partes.append(estilo("Preambulo", preambulo + "\n\nOrientador: " + campo("orientador") + "."))
+    partes.append(estilo("CapaRodape", local.upper()) + "\n\n" + estilo("Capa", ano))
+    partes.append(QUEBRA)
+    # resumo e abstract
+    partes.append("# Resumo {.unnumbered}\n\n" + md(bloco(r"\\begin\{resumo\}\s*\n(.*?)\\end\{resumo\}")))
+    partes.append(QUEBRA)
     abstract = bloco(r"\\begin\{resumo\}\[Abstract\].*?\\begin\{otherlanguage\*\}\{english\}(.*?)\\end\{otherlanguage\*\}")
+    partes.append("# Abstract {.unnumbered}\n\n" + md(abstract))
+    partes.append(QUEBRA)
+    # sumario
+    partes.append("# Sumário {.unnumbered}")
+    partes.append(bloco_sumario)
+    partes.append(SECAO_SEM_NUMERO)
+    return "\n\n".join(partes)
 
-    return "\n\n".join([
-        r"\chapter*{%s}" % campo("titulo"),
-        autor, inst,
-        "%s, %s" % (campo("local"), campo("data")),
-        campo("tipotrabalho") + ". Orientador: " + campo("orientador") + ".",
-        campo("preambulo").replace(r"\imprimirtipotrabalho{}", campo("tipotrabalho")),
-        r"\chapter*{Resumo}", resumo,
-        r"\chapter*{Abstract}", abstract,
-    ])
+
+def paginas_do_pdf(pdf, itens):
+    """numero da secao -> pagina impressa, lido do PDF renderizado.
+
+    Casa pelo indicativo no inicio da linha seguido do titulo, e nao so pelo
+    indicativo: "2.7.3" tambem aparece no corpo do texto como remissao.
+    """
+    mapa = {}
+    info = subprocess.run(["pdfinfo", pdf], capture_output=True, text=True).stdout
+    total = int(re.search(r"Pages:\s+(\d+)", info).group(1))
+    for pag in range(1, total + 1):
+        texto = subprocess.run(["pdftotext", "-layout", "-f", str(pag), "-l", str(pag), pdf, "-"],
+                               capture_output=True, text=True).stdout
+        linhas = [l.strip() for l in texto.split("\n")]
+        for nivel, numero, titulo in itens:
+            if numero in mapa:
+                continue
+            chave = re.sub(r"\s+", " ", titulo).casefold()[:18]
+            for l in linhas:
+                # o proprio sumario lista todos os titulos: as entradas dele
+                # trazem preenchimento por pontos, e sao descartadas aqui
+                if ".." in l or not l.startswith(numero + " "):
+                    continue
+                resto = re.sub(r"\s+", " ", l[len(numero):]).strip().casefold()
+                if resto.startswith(chave):
+                    mapa[numero] = str(pag)
+                    break
+    return mapa
+
+
+def renderiza(docx):
+    """Converte para PDF com o LibreOffice, so para medir a paginacao."""
+    saida = TMP / "render"
+    shutil.rmtree(saida, ignore_errors=True)
+    saida.mkdir(parents=True)
+    r = subprocess.run(["soffice", "--headless", "--convert-to", "pdf",
+                        "--outdir", saida.as_posix(), docx.as_posix()],
+                       capture_output=True, timeout=300)
+    pdf = saida / (docx.stem + ".pdf")
+    if not pdf.exists():
+        sys.exit("erro: LibreOffice nao converteu o docx\n" + r.stderr.decode()[-400:])
+    return pdf.as_posix()
+
+
+def larguras_tabelas(corpo_tex):
+    """Proporcao das colunas de cada tabela, lida das specs p{Ncm} do LaTeX.
+
+    O pandoc distribui as colunas igualmente, ignorando as larguras do fonte, e
+    ainda assume a mancha padrao dele em vez da que o modelo define. O resultado
+    sao colunas estreitas que partem palavra no meio.
+    """
+    saida = []
+    for spec in re.findall(r"\\begin\{tabular\}\{(.*?)\}\s*\n", corpo_tex, re.S):
+        larguras = [float(x) for x in re.findall(r"p\{([\d.]+)cm\}", spec)]
+        saida.append(larguras)
+    return saida
+
+
+def fixa_larguras(tbl, cols):
+    """Aplica as larguras de coluna em uma tabela do OOXML.
+
+    Nao basta a grade: sem w:tblLayout fixo o editor recalcula as colunas pelo
+    conteudo e ignora a grade, e sem w:tcW em cada celula o resultado diverge
+    entre Word e LibreOffice. Os tres precisam concordar.
+    """
+    tbl = re.sub(r"<w:tblGrid>.*?</w:tblGrid>",
+                 "<w:tblGrid>%s</w:tblGrid>" % "".join('<w:gridCol w:w="%d"/>' % c for c in cols),
+                 tbl, flags=re.S)
+    tbl = re.sub(r"<w:tblW[^/]*/>", '<w:tblW w:type="dxa" w:w="%d"/>' % sum(cols), tbl)
+    if "tblLayout" not in tbl:
+        tbl = tbl.replace("</w:tblPr>", '<w:tblLayout w:type="fixed"/></w:tblPr>')
+
+    def por_linha(m):
+        i = [0]
+
+        def por_celula(c):
+            idx = min(i[0], len(cols) - 1)
+            i[0] += 1
+            celula = re.sub(r"<w:tcW[^/]*/>", "", c.group(0))
+            tcw = '<w:tcW w:type="dxa" w:w="%d"/>' % cols[idx]
+            # o pandoc emite <w:tcPr /> vazio e auto-fechado: sem tratar essa
+            # forma o codigo criaria um segundo tcPr, que o esquema recusa
+            celula = re.sub(r"<w:tcPr\s*/>", "<w:tcPr></w:tcPr>", celula)
+            if "<w:tcPr>" in celula:
+                return celula.replace("<w:tcPr>", "<w:tcPr>" + tcw, 1)
+            return celula.replace("<w:tc>", "<w:tc><w:tcPr>" + tcw + "</w:tcPr>", 1)
+
+        return re.sub(r"<w:tc>.*?</w:tc>", por_celula, m.group(0), flags=re.S)
+
+    return re.sub(r"<w:tr(?: [^>]*)?>.*?</w:tr>", por_linha, tbl, flags=re.S)
+
+
+def pos_processa(docx, corpo_tex):
+    """Ajustes que o pandoc nao faz: cabecalho, largura de tabela e numeracao
+    de legendas (Tabela N, Figura N), como a norma exige."""
+    trabalho = TMP / "pos"
+    shutil.rmtree(trabalho, ignore_errors=True)
+    trabalho.mkdir(parents=True)
+    subprocess.run(["unzip", "-q", docx.as_posix(), "-d", trabalho.as_posix()], check=True)
+
+    rels = (trabalho / "word/_rels/document.xml.rels").read_text(encoding="utf-8")
+    m = re.search(r'<Relationship[^>]*Id="([^"]+)"[^>]*Target="header1\.xml"|'
+                  r'<Relationship[^>]*Target="header1\.xml"[^>]*Id="([^"]+)"', rels)
+    if not m:
+        sys.exit("erro: o docx saiu sem relacao para o header1.xml")
+    rid = m.group(1) or m.group(2)
+
+    doc = trabalho / "word/document.xml"
+    texto = doc.read_text(encoding="utf-8")
+
+    # --- secao final: o pandoc a fecha com <w:sectPr/> vazio ---
+    completa = ('<w:sectPr><w:headerReference w:type="default" r:id="%s"/>'
+                '<w:pgSz w:w="11906" w:h="16838"/>'
+                '<w:pgMar w:top="1701" w:right="1134" w:bottom="1134" w:left="1701"'
+                ' w:header="709" w:footer="567" w:gutter="0"/></w:sectPr>' % rid)
+    secoes = list(re.finditer(r"<w:sectPr\s*/>|<w:sectPr(?: [^>]*)?>.*?</w:sectPr>", texto, re.S))
+    if not secoes:
+        sys.exit("erro: o docx saiu sem sectPr")
+    texto = texto[:secoes[-1].start()] + completa + texto[secoes[-1].end():]
+
+    # --- largura das colunas, na ordem em que as tabelas aparecem ---
+    specs = larguras_tabelas(corpo_tex)
+    tabelas = list(re.finditer(r"<w:tbl>.*?</w:tbl>", texto, re.S))
+    if len(tabelas) != len(specs):
+        print("  aviso: %d tabelas no docx e %d specs no LaTeX, larguras nao aplicadas"
+              % (len(tabelas), len(specs)), file=sys.stderr)
+    else:
+        for alvo, larg in reversed(list(zip(tabelas, specs))):
+            if not larg:
+                continue
+            total = sum(larg)
+            cols = [int(LARGURA * x / total) for x in larg]
+            cols[-1] += LARGURA - sum(cols)
+            texto = texto[:alvo.start()] + fixa_larguras(alvo.group(0), cols) + texto[alvo.end():]
+
+    # --- legenda da figura vai para cima da ilustracao ---
+    # A norma pede a legenda acima e a fonte abaixo. O pandoc escreve a legenda
+    # depois da imagem, entao os dois paragrafos trocam de lugar.
+    paragrafos = list(re.finditer(r"<w:p\b(?: [^>]*)?>.*?</w:p>|<w:p\s*/>", texto, re.S))
+    trocas = []
+    for a, b in zip(paragrafos, paragrafos[1:]):
+        if "<w:drawing>" in a.group(0) and 'w:val="ImageCaption"' in b.group(0):
+            trocas.append((a, b))
+    for a, b in reversed(trocas):
+        texto = texto[:a.start()] + b.group(0) + texto[a.start():a.end()] + texto[b.end():]
+
+    # --- Tabela N e Figura N nas legendas ---
+    contadores = {"TableCaption": [0, "Tabela"], "ImageCaption": [0, "Figura"]}
+
+    def numera(m):
+        estilo_id = m.group(1)
+        if estilo_id not in contadores:
+            return m.group(0)
+        contadores[estilo_id][0] += 1
+        n, rotulo = contadores[estilo_id]
+        return m.group(0).replace(m.group(2), "%s %d \u2013 %s" % (rotulo, n, m.group(2)), 1)
+
+    texto = re.sub(
+        r'<w:pStyle w:val="(TableCaption|ImageCaption)" />.*?<w:t(?: [^>]*)?>([^<]*)</w:t>',
+        numera, texto, flags=re.S)
+
+    doc.write_text(texto, encoding="utf-8")
+    docx.unlink()
+    subprocess.run(["zip", "-XrDq", docx.resolve().as_posix(), "."], cwd=trabalho, check=True)
 
 
 def main():
@@ -207,17 +479,54 @@ def main():
     textos = [(BASE / "capitulos" / f"{c}.tex").read_text(encoding="utf-8") for c in caps]
     figs = figuras(textos)
     refs = rotulos()
-    corpo = frente() + "\n\n" + "\n\n".join(converte(t, figs, refs, bib) for t in textos)
+    corpo = "\n\n".join(converte(t, figs, refs, bib) for t in textos)
     corpo += "\n\n\\chapter*{Referências}\n\n"
     corpo += "\n\n".join(bib[k][3] for k in ordem)
     (TMP / "corpo.tex").write_text(corpo, encoding="utf-8")
 
-    subprocess.run([
-        "pandoc", "corpo.tex", "--to=docx",
-        "--toc", "--toc-depth=3",
-        "--top-level-division=chapter", "--resource-path=.",
-        "-o", saida.resolve().as_posix(),
-    ], cwd=TMP, check=True)
+    # 1a passagem: LaTeX -> markdown, para poder marcar estilos e inserir OOXML
+    # cru (quebra de pagina, campo de sumario, quebra de secao) na 2a.
+    subprocess.run(["pandoc", "corpo.tex", "--to=markdown", "--wrap=none",
+                    "--extract-media=.", "-o", "corpo.md"], cwd=TMP, check=True)
+    md = (TMP / "corpo.md").read_text(encoding="utf-8")
+    # "Fonte:" de tabela e figura vai para o estilo de legenda, 10 pt
+    md = re.sub(r"^(Fonte: .*)$", r'::: {custom-style="Caption"}\n\1\n:::', md, flags=re.M)
+    # a lista de referencias nao e justificada nem recuada
+    cabeca, _, cauda = md.rpartition("# Referências")
+    if cabeca:
+        md = cabeca + "# Referências {.unnumbered}" + \
+             '\n\n::: {custom-style="Bibliography"}\n' + cauda.split("\n", 1)[1] + "\n:::\n"
+    ref = BASE / ".docx-build/abnt-reference.docx"
+    subprocess.run([(BASE / "abnt-reference.py").as_posix(), ref.as_posix()], check=True)
+
+    itens = titulos(md)
+
+    def monta(paginas):
+        (TMP / "doc.md").write_text(frente(sumario(itens, paginas)) + "\n\n" + md,
+                                    encoding="utf-8")
+        subprocess.run([
+            "pandoc", "doc.md", "--to=docx", "--from=markdown",
+            "--number-sections", f"--reference-doc={ref.as_posix()}",
+            "--resource-path=.", "-o", saida.resolve().as_posix(),
+        ], cwd=TMP, check=True)
+        pos_processa(saida, corpo)
+
+    # O sumario muda a paginacao do que vem depois dele, entao monta, mede e
+    # remonta ate os numeros paragraem de mudar. E o mesmo motivo pelo qual o
+    # LaTeX precisa de duas passagens.
+    paginas = {}
+    for tentativa in range(1, 5):
+        monta(paginas)
+        novas = paginas_do_pdf(renderiza(saida), itens)
+        if novas == paginas:
+            print(f"  sumario estavel na passagem {tentativa}")
+            break
+        paginas = novas
+    else:
+        print("  aviso: o sumario nao estabilizou em 4 passagens", file=sys.stderr)
+    faltando = [n for _, n, _ in itens if n not in paginas]
+    if faltando:
+        print("  aviso: sem pagina para as secoes %s" % ", ".join(faltando), file=sys.stderr)
     print(f"  {saida.name}")
 
 
