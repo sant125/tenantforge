@@ -7,6 +7,9 @@ Fonte LaTeX da monografia, em `abntex2` (classe que já implementa ABNT NBR 1472
 
 ```bash
 ./build-entregas.sh       # gera os 2 PDFs de entrega + o documento completo
+./tex2docx.py entrega1-tcc-santiago.docx 01-introducao 02-fundamentacao
+./tex2docx.py entrega2-tcc-santiago.docx 01-introducao 02-fundamentacao \
+              03-metodologia 04-requisitos 05-modelagem
 latexmk -pdf main.tex     # gera só o main.pdf
 latexmk -C                # limpa artefatos
 ```
@@ -39,6 +42,34 @@ instalado lá, não precisa configurar nada.
 | `capitulos/07-resultados.tex` | esqueleto |
 | `capitulos/08-conclusao.tex` | esqueleto |
 | `referencias.bib` | 34 entradas em ABNT NBR 6023 |
+
+## Versão .docx para revisão
+
+O PDF é o artefato oficial. O `.docx` existe porque o orientador corrige em
+Word, e é gerado pelo `tex2docx.py` a partir dos mesmos capítulos, então não há
+cópia divergente do texto.
+
+Rode `./build-entregas.sh` antes: o conversor depende dos `.aux` (para resolver
+as referências cruzadas com os números reais) e do `.bbl` da entrega (de onde
+saem as citações e a lista de referências, nas mesmas formas do PDF).
+
+O que o conversor resolve, e que o pandoc sozinho erraria:
+
+| Problema | Tratamento |
+|---|---|
+| Diagramas TikZ | compilados isolados com a classe `standalone` e inseridos como PNG a 200 dpi |
+| `\ref` entre capítulos | substituído pelo número real lido dos `.aux` |
+| `\fonte`, `alineas`, `\citeonline` | convertidos para equivalentes que o pandoc entende |
+| Citações e referências | lidas do `.bbl`, não do citeproc |
+
+O citeproc com o CSL da ABNT foi testado e descartado: punha a letra de
+desambiguação antes do ano (`e2026`), não maiusculizava o sobrenome dentro do
+parêntese e errava o nome na citação textual. O `.bbl` já traz as duas formas
+que a norma pede, prontas, porque o `abntex2cite` as grava no `\abntrefinfo`.
+
+Limitação conhecida: o `.docx` não reproduz a formatação ABNT de página (capa,
+margens, numeração). Ele serve para revisão de texto, e as correções voltam
+para os `.tex`, que seguem sendo a fonte.
 
 ## Mapeamento das entregas
 

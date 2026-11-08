@@ -15,3 +15,7 @@ capitulos/*.aux
 
 # PDFs gerados: saem do fonte, nao versiona
 *.pdf
+
+# saida do tex2docx.py
+*.docx
+.docx-build/
