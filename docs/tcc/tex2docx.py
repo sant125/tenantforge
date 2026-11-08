@@ -234,6 +234,40 @@ def escapa(t):
     return t.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
+def paragrafo(texto, jc="center", antes=0, depois=0, negrito=False,
+              caixa_alta=False, recuo_esq=0):
+    """Paragrafo em OOXML cru, com formatacao direta.
+
+    A capa e a folha de rosto nao usam estilo nomeado de proposito: o Google
+    Docs so conhece os estilos dele (Normal, Titulo 1 a 6) e descarta qualquer
+    estilo customizado na importacao, o que achatava o titulo da capa em texto
+    corrido. Formatacao direta sobrevive.
+    """
+    def runs(linha):
+        """Quebra em runs, porque OOXML cru nao interpreta o *italico* do
+        markdown: sem isto o asterisco sai impresso no titulo da capa."""
+        saida = []
+        for pedaco in re.split(r"(\*[^*]+\*)", linha):
+            if not pedaco:
+                continue
+            italico = pedaco.startswith("*") and pedaco.endswith("*") and len(pedaco) > 1
+            texto_run = pedaco[1:-1] if italico else pedaco
+            rpr = ('<w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/>'
+                   '%s%s%s<w:sz w:val="24"/></w:rPr>'
+                   % ("<w:b/>" if negrito else "", "<w:i/>" if italico else "",
+                      "<w:caps/>" if caixa_alta else ""))
+            saida.append('<w:r>%s<w:t xml:space="preserve">%s</w:t></w:r>'
+                         % (rpr, escapa(texto_run)))
+        return "".join(saida)
+
+    linhas = "".join(
+        '<w:p><w:pPr><w:spacing w:before="%d" w:after="%d" w:line="360" w:lineRule="auto"/>'
+        '<w:ind w:left="%d" w:firstLine="0"/><w:jc w:val="%s"/></w:pPr>%s</w:p>'
+        % (antes if i == 0 else 0, depois, recuo_esq, jc, runs(linha))
+        for i, linha in enumerate(texto.split("\n\n")) if linha.strip())
+    return "```{=openxml}\n%s\n```" % linhas
+
+
 def estilo(nome, texto):
     return '::: {custom-style="%s"}\n%s\n:::' % (nome, texto)
 
@@ -265,10 +299,20 @@ def frente(bloco_sumario):
         return "\n\n".join(" ".join(x.split()) for x in paragrafos)
 
     def md(texto):
-        """LaTeX curto (\\textit, \\textbf) para markdown."""
+        """LaTeX curto (\\textit, \\textbf) para markdown.
+
+        Os comandos de espacamento precisam sair antes: sobrando no markdown,
+        \\noindent colado no **Keywords** impedia o negrito de fechar e os
+        asteriscos apareciam no texto.
+        """
+        texto = re.sub(r"\\vspace\*?\{[^{}]*\}", "", texto)
+        texto = re.sub(r"\\(noindent|onelineskip|bigskip|medskip|smallskip)\b", "", texto)
         texto = re.sub(r"\\textit\{([^{}]*)\}", r"*\1*", texto)
         texto = re.sub(r"\\textbf\{([^{}]*)\}", r"**\1**", texto)
-        return texto.replace("\\par", "").strip()
+        # normaliza espacos por paragrafo, sem juntar paragrafos
+        texto = texto.replace("\\par", "")
+        return "\n\n".join(" ".join(x.split())
+                            for x in re.split(r"\n\s*\n", texto)).strip()
 
     autores = [a.strip() for a in re.split(r"\\\\", campo("autor")) if a.strip()]
     inst = [md(x) for x in re.split(r"\\par", campo("instituicao")) if x.strip()]
@@ -278,16 +322,16 @@ def frente(bloco_sumario):
 
     partes = []
     # capa
-    partes.append(estilo("Capa", "\n\n".join(x.upper() for x in inst)))
-    partes.append(estilo("Capa", "\n\n".join(autores)))
-    partes.append(estilo("CapaTitulo", titulo))
-    partes.append(estilo("CapaRodape", local.upper()) + "\n\n" + estilo("Capa", ano))
+    partes.append(paragrafo("\n\n".join(x.upper() for x in inst)))
+    partes.append(paragrafo("\n\n".join(autores)))
+    partes.append(paragrafo(titulo, antes=2600, depois=1200, negrito=True, caixa_alta=True))
+    partes.append(paragrafo(local.upper(), antes=3600) + "\n\n" + paragrafo(ano))
     partes.append(QUEBRA)
     # folha de rosto
-    partes.append(estilo("Capa", "\n\n".join(autores)))
-    partes.append(estilo("CapaTitulo", titulo))
-    partes.append(estilo("Preambulo", preambulo + "\n\nOrientador: " + campo("orientador") + "."))
-    partes.append(estilo("CapaRodape", local.upper()) + "\n\n" + estilo("Capa", ano))
+    partes.append(paragrafo("\n\n".join(autores)))
+    partes.append(paragrafo(titulo, antes=2600, depois=1200, negrito=True, caixa_alta=True))
+    partes.append(paragrafo(preambulo + "\n\nOrientador: " + campo("orientador") + ".", jc="both", recuo_esq=4536))
+    partes.append(paragrafo(local.upper(), antes=3600) + "\n\n" + paragrafo(ano))
     partes.append(QUEBRA)
     # resumo e abstract
     partes.append("# Resumo {.unnumbered}\n\n" + md(bloco(r"\\begin\{resumo\}\s*\n(.*?)\\end\{resumo\}")))

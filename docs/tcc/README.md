@@ -72,6 +72,8 @@ O que o conversor corrige, e que o pandoc sozinho erraria:
 | Legenda de figura | movida para cima da ilustração |
 | `Tabela N`, `Figura N` | numeração inserida nas legendas |
 | Cabeçalho de página | religado no `sectPr`, que o pandoc emite vazio |
+| Capa e folha de rosto | formatação direta em OOXML, não estilo nomeado: o Google Docs descarta estilo customizado na importação e achatava o título em texto corrido |
+| `\\noindent` no abstract | removido antes do markdown, senão impedia o negrito de fechar e imprimia `*Keywords**` |
 
 Duas decisões que valem registro. O citeproc com o CSL da ABNT foi testado e
 descartado: punha a letra de desambiguação antes do ano (`e2026`), não
@@ -79,6 +81,14 @@ maiusculizava o sobrenome dentro do parêntese e errava o nome na citação
 textual. O `.bbl` já traz as duas formas prontas, porque o `abntex2cite` as
 grava no `\abntrefinfo`. E o sumário é estático em vez de campo `TOC`, porque
 campo só se resolve quando o editor atualiza, e nem todos atualizam.
+
+### Se o documento for para o Google Docs
+
+O Google Docs repagina o arquivo, então o sumário estático do `.docx` fica com
+números defasados. Ao importar, troque-o pelo sumário nativo (Inserir →
+Elementos de página → Sumário, o modelo com pontos) e tire RESUMO, ABSTRACT e
+SUMÁRIO do nível Título 1, senão eles se listam no próprio sumário, o que a
+NBR 6027 não quer. O cabeçalho com número de página sobrevive à importação.
 
 Verificação: o `tex2docx.py` renderiza o resultado com o LibreOffice para medir
 a paginação, então um erro de geração aparece como falha de conversão. Ainda
