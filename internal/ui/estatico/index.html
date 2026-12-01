@@ -38,6 +38,9 @@
   .aviso.ver { display:block; }
   .vazio { color:var(--fraco); font-size:14px; }
   code { background:var(--fundo); padding:1px 5px; border-radius:4px; font-size:13px; }
+  tr.clicavel { cursor:pointer; }
+  tr.clicavel:hover td { background:var(--fundo); }
+  tr.clicavel.ativa td { background:var(--fundo); font-weight:600; }
 </style>
 </head>
 <body>
@@ -59,6 +62,24 @@
       <div><button type="submit">Criar</button></div>
     </form>
     <div id="aviso-inquilino" class="aviso"></div>
+  </section>
+
+  <section id="painel-cargas" hidden>
+    <h2>Cargas de <span id="inquilino-atual"></span></h2>
+    <form id="forma-carga" class="forma">
+      <div><label for="carga-nome">Nome</label><input id="carga-nome" required placeholder="api"></div>
+      <div><label for="carga-imagem">Imagem</label><input id="carga-imagem" required placeholder="nginx:alpine"></div>
+      <div><label for="carga-replicas">Réplicas</label><input id="carga-replicas" type="number" min="0" value="1"></div>
+      <div><label for="carga-cpu">CPU</label><input id="carga-cpu" required value="100m"></div>
+      <div><label for="carga-memoria">Memória</label><input id="carga-memoria" required value="128Mi"></div>
+      <div><button type="submit">Implantar</button></div>
+    </form>
+    <p class="vazio" style="margin:10px 0 0">A cota do inquilino recusa carga que não declare CPU e memória.</p>
+    <div id="aviso-carga" class="aviso"></div>
+    <table style="margin-top:16px">
+      <thead><tr><th>Nome</th><th>Imagem</th><th>Réplicas</th><th>Aplicada</th><th>Motivo</th></tr></thead>
+      <tbody id="linhas-cargas"></tbody>
+    </table>
   </section>
 
   <section>
@@ -91,7 +112,7 @@ async function carregar() {
     }
     corpo.innerHTML = dados.map(t => {
       const pronto = t.estado === 'True';
-      return `<tr>
+      return `<tr class="clicavel" data-nome="${t.nome}" title="Ver as cargas deste inquilino">
         <td>${t.nome}</td><td>${t.cliente}</td><td>${t.porte}</td><td>${t.isolamento}</td>
         <td>${t.nosProprios ? 'Dedicados' : 'Compartilhados'}</td>
         <td class="marca ${pronto ? 'sim' : 'nao'}">${pronto ? 'Sim' : 'Não'}</td>
@@ -131,8 +152,76 @@ $('#forma-inquilino').addEventListener('submit', async ev => {
   }
 });
 
-carregar();
-setInterval(carregar, 5000);
+let inquilinoAberto = null;
+
+function ligarCliques() {
+  document.querySelectorAll('tr.clicavel').forEach(tr => {
+    tr.classList.toggle('ativa', tr.dataset.nome === inquilinoAberto);
+    tr.addEventListener('click', () => abrirCargas(tr.dataset.nome));
+  });
+}
+
+async function abrirCargas(nome) {
+  inquilinoAberto = nome;
+  $('#inquilino-atual').textContent = nome;
+  $('#painel-cargas').hidden = false;
+  document.querySelectorAll('tr.clicavel').forEach(tr =>
+    tr.classList.toggle('ativa', tr.dataset.nome === nome));
+  await listarCargas();
+}
+
+async function listarCargas() {
+  if (!inquilinoAberto) return;
+  const corpo = $('#linhas-cargas');
+  try {
+    const r = await fetch(`/api/tenants/${encodeURIComponent(inquilinoAberto)}/workloads`);
+    const dados = await r.json();
+    if (!r.ok) throw new Error(dados.erro || 'falha ao listar cargas');
+    corpo.innerHTML = dados.length
+      ? dados.map(c => {
+          const ok = c.estado === 'True';
+          return `<tr><td>${c.nome}</td><td>${c.imagem}</td><td>${c.replicas}</td>
+            <td class="marca ${ok ? 'sim' : 'nao'}">${ok ? 'Sim' : 'Não'}</td>
+            <td>${c.motivo || ''}</td></tr>`;
+        }).join('')
+      : '<tr><td colspan="5" class="vazio">Nenhuma carga neste inquilino.</td></tr>';
+  } catch (e) {
+    corpo.innerHTML = `<tr><td colspan="5" class="vazio">${e.message}</td></tr>`;
+  }
+}
+
+$('#forma-carga').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  const aviso = $('#aviso-carga');
+  const botao = ev.target.querySelector('button');
+  botao.disabled = true;
+  try {
+    const r = await fetch(`/api/tenants/${encodeURIComponent(inquilinoAberto)}/workloads`, {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        nome: $('#carga-nome').value.trim(), imagem: $('#carga-imagem').value.trim(),
+        replicas: Number($('#carga-replicas').value),
+        cpu: $('#carga-cpu').value.trim(), memoria: $('#carga-memoria').value.trim()
+      })
+    });
+    const dados = await r.json();
+    if (!r.ok) {
+      const origem = dados.origem ? ` (recusado pela ${dados.origem})` : '';
+      throw new Error((dados.erro || 'falha') + origem);
+    }
+    avisar(aviso, `Carga ${dados.nome} criada em ${dados.namespace}.`, true);
+    $('#carga-nome').value = ''; $('#carga-imagem').value = '';
+    listarCargas();
+  } catch (e) {
+    avisar(aviso, e.message, false);
+  } finally {
+    botao.disabled = false;
+  }
+});
+
+async function atualizar() { await carregar(); ligarCliques(); await listarCargas(); }
+atualizar();
+setInterval(atualizar, 5000);
 </script>
 </body>
 </html>

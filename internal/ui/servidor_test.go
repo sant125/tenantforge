@@ -19,6 +19,7 @@ package ui
 import (
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"k8s.io/client-go/rest"
@@ -104,6 +105,25 @@ func TestCargaExigeProcessadorEMemoria(t *testing.T) {
 	}
 	if carga.Spec.Resources.Requests.Cpu().String() != "100m" {
 		t.Errorf("processador errado: %v", carga.Spec.Resources.Requests)
+	}
+}
+
+func TestPaginaTrazOsDoisFormularios(t *testing.T) {
+	// A pagina e servida embutida no binario, entao uma alteracao que quebre o
+	// formulario nao aparece em tempo de compilacao.
+	s := servidorDeTeste()
+	w := httptest.NewRecorder()
+	s.Handler().ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/", nil))
+
+	corpo := w.Body.String()
+	for _, marca := range []string{
+		"forma-inquilino", "forma-carga",
+		"/api/tenants", "/workloads",
+		"carga-cpu", "carga-memoria",
+	} {
+		if !strings.Contains(corpo, marca) {
+			t.Errorf("a pagina nao traz %q", marca)
+		}
 	}
 }
 
