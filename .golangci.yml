@@ -29,6 +29,20 @@ linters:
       logcheck:
         type: "module"
         description: Checks Go logging calls for Kubernetes logging conventions.
+    misspell:
+      # O codigo e comentado em portugues, e o dicionario do misspell e de
+      # ingles. Sem estas excecoes ele acusa palavra correta como erro, por
+      # semelhanca com termo ingles: "comando" vira "commando" e "capitulo"
+      # vira "capitol".
+      ignore-rules:
+        - comando
+        - capitulo
+        - capitulos
+        - ultimo
+        - anotacao
+        - metricas
+        - parametros
+        - parametro
     depguard:
       rules:
         forbid-sort-pkg:

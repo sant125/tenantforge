@@ -171,7 +171,12 @@ func rotulosDeIdentidade(tenant *multitenancyv1alpha1.Tenant) map[string]string 
 // +kubebuilder:rbac:groups=networking.k8s.io,resources=networkpolicies,verbs=get;list;watch;create;update
 // +kubebuilder:rbac:groups=karpenter.sh,resources=nodepools,verbs=get;list;watch;create;update
 
-// Reconcile a funcao principal do controller, que é chamada sempre que um Tenant é criado/atualizado/deletado. Ela é responsável por criar/atualizar/deletar os recursos associados ao Tenant (Namespace, NetworkPolicy, ResourceQuota) de acordo com o spec do Tenant.
+// Reconcile leva um inquilino do estado declarado ao estado observado.
+//
+// E chamada a cada evento sobre o Tenant e sobre os recursos derivados dele, e
+// tambem quando o ConfigMap de parametros muda. Nao recebe o que mudou: busca o
+// estado atual e decide, de modo que executar uma vez ou cem vezes sobre o mesmo
+// estado produz o mesmo resultado.
 func (r *TenantReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
 	log := logf.FromContext(ctx)
 
@@ -502,7 +507,9 @@ func limitesDoPorte(configs TenantReconcilerConfig, porte multitenancyv1alpha1.T
 	return limites, nil
 }
 
-// SetupWithManager sets up the controller with the Manager.
+// SetupWithManager registra o laco no Manager e declara o que o acorda: o
+// proprio Tenant, os recursos derivados que ele possui e o ConfigMap de
+// parametros, cuja alteracao reconcilia todos os inquilinos.
 func (r *TenantReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	return ctrl.NewControllerManagedBy(mgr).
 		For(&multitenancyv1alpha1.Tenant{}).
