@@ -136,7 +136,9 @@ AWS do laboratório. Este cenário permanece pendente de execução real.
 ## Publicação da aplicação (C13)
 
 A suíte de integração testa o controller de TenantWorkload com envtest.
-O ensaio com Pods prontos e coleta de lixo ainda aguarda execução completa.
+O C13 passou com Pods prontos e coleta de lixo na revisão `abba6a6`.
+O relatório identifica a imagem executada e o UID do proprietário.
+[Execução do C13](https://github.com/sant125/tenantforge/actions/runs/46544604102/job/142291893846).
 O workflow `C13 TenantWorkload` compila o manager e roda o ensaio em um
 executor do GitHub Actions. Um push da revisão na branch `avaliacao/c13`
 dispara o ensaio nessa revisão. Quando o workflow estiver na branch padrão,

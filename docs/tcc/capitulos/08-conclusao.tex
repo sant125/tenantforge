@@ -26,9 +26,10 @@ e a autorização de pessoas para operar cada ambiente depende dos vínculos de
 RBAC mantidos pela administração. O direcionamento de cargas para capacidade
 dedicada foi observado na admissão. A criação efetiva de nós pelo provedor
 permanece uma questão experimental em aberto no cenário C7. Para cargas
-declaradas por \texttt{TenantWorkload}, observou-se a restauração do número
-de réplicas na especificação do \textit{Deployment}. A confirmação do ciclo
-até os contêineres prontos e a exclusão da aplicação permanece em C13.
+declaradas por \texttt{TenantWorkload}, C13 confirmou o ciclo até a execução:
+o mesmo \textit{Deployment} voltou a ter duas réplicas prontas após uma
+alteração externa para zero. A remoção do pedido encerrou a implantação e
+preservou o ambiente do inquilino.
 
 \section{Trabalhos futuros}
 \label{sec:trabalhos-futuros}

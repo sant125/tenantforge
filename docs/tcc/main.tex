@@ -203,16 +203,16 @@ funcional e baseada em cenários com critério de aceite definido previamente,
 que cobrem criação, alteração de especificação, remoção e alteração deliberadas
 de recursos derivados, mudança de parâmetros externos, transferência de
 liderança entre réplicas e execução com as permissões previstas para a conta de
-serviço. Onze dos treze cenários foram concluídos em \textit{cluster} local
-provisionado com \textit{kind}. O artefato restaurou recursos removidos e
+serviço. Doze dos treze cenários foram concluídos em \textit{clusters}
+provisionados com \textit{kind}. O artefato restaurou recursos removidos e
 configurações alteradas. Após o encerramento da réplica líder, a sucessora
 restabeleceu a cota do inquilino em aproximadamente 20 segundos. A avaliação
 revelou três defeitos no artefato que haviam passado pela inspeção dos
 objetos. O recurso adicional \texttt{TenantWorkload} permite declarar uma
-aplicação no ambiente do inquilino. Testes de integração verificaram a
-correção das réplicas por eventos do \textit{Deployment}. Permanecem
-pendentes o ensaio completo com execução dos contêineres e o provisionamento
-real de nós dedicados previsto para Amazon EKS.
+aplicação no ambiente do inquilino. Na avaliação dessa carga, o operador
+restaurou duas réplicas prontas após um desvio. A exclusão da aplicação
+removeu seu \textit{Deployment} e preservou o inquilino. Permanece pendente
+o provisionamento real de nós dedicados previsto para Amazon EKS.
 
 \textbf{Palavras-chave}: Kubernetes. \textit{Operator}.
 \textit{Multi-tenancy}. Infraestrutura declarativa. Engenharia de plataforma.
@@ -242,15 +242,15 @@ real de nós dedicados previsto para Amazon EKS.
    creation, specification change, deliberate removal and modification of
    derived resources, change of external parameters, leadership transfer between
    replicas, and execution under the service account permissions the project
-   generates. Eleven of the thirteen scenarios were completed on a local kind cluster.
+   generates. Twelve of the thirteen scenarios were completed on kind clusters.
    The operator recreated deleted resources and corrected configuration
    drift. After the leader was terminated, the surviving replica restored
    the tenant quota in approximately 20 seconds. The evaluation exposed three
    defects that had escaped inspection of the stored objects. TenantWorkload
-   lets teams declare an application in their tenant namespace. Integration
-   tests verified replica correction after a Deployment change. The full
-   application rollout and dedicated node provisioning on Amazon EKS remain
-   to be validated.
+   lets teams declare an application in their tenant namespace. The operator
+   restored two ready replicas after a change to the Deployment. Deleting the
+   workload removed its Deployment and preserved the tenant. Dedicated node
+   provisioning on Amazon EKS remains to be validated.
 
    \vspace{\onelineskip}
    \noindent

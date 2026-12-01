@@ -2,9 +2,9 @@
 \label{cap:resultados}
 
 Este capítulo relata a execução do procedimento definido na
-Seção~\ref{sec:procedimento-avaliacao}. Onze cenários foram concluídos em
-ambiente local. Permanecem pendentes o provisionamento real de nós em C7
-e a avaliação de ponta a ponta da aplicação em C13.
+Seção~\ref{sec:procedimento-avaliacao}. Onze cenários foram concluídos na
+máquina de desenvolvimento e o C13 em um executor do GitHub Actions.
+Permanece pendente o provisionamento real de nós em C7.
 
 \section{Ambiente da execução}
 \label{sec:ambiente-execucao}
@@ -66,7 +66,7 @@ C9 & Uma transferência da \textit{Lease} para a réplica sobrevivente, que rest
 C10 & Laço completo executado com a conta de serviço prevista, sem recusa por autorização, após a correção descrita na Seção~\ref{sec:defeitos} & Aceito \\
 C11 & Seletor e tolerância injetados na carga comum; carga que declara o direcionamento de outro inquilino preservada como submetida & Aceito \\
 C12 & Condição publicada como falsa com o motivo correspondente, sem alteração de recurso derivado, e retomada após recriar o \textit{ConfigMap} & Aceito \\
-C13 & Reconciliação verificada em \texttt{envtest}. Ensaio em \textit{kind} interrompido na importação das imagens & Pendente \\
+C13 & Duas réplicas prontas após desvio para zero no mesmo \textit{Deployment}. A exclusão da carga removeu o derivado e preservou o inquilino & Aceito \\
 \bottomrule
 \end{tabular}
 \fonte{Elaborado pelos autores.}
@@ -95,9 +95,17 @@ Na repetição da suíte com \texttt{make test}, os pacotes do reconciliador e
 da admissão passaram com o servidor de API v1.36.2. A cobertura de
 instruções registrada pelo Go foi de 83,1\% e 96,9\%, respectivamente.
 Essa suíte exercita a API e as decisões dos componentes.
-Na tentativa de executar C13 em \textit{kind}, a importação de uma imagem
-falhou antes da implantação. A prontidão de contêineres e a remoção em cascata
-nesse cenário permanecem sem medição.
+A primeira tentativa de executar C13 em \textit{kind} foi interrompida na
+importação das imagens. Com a exportação para a plataforma do executor,
+o ensaio foi concluído em um \textit{cluster} com Kubernetes v1.36.1 no
+GitHub Actions. A carga produziu uma réplica pronta e a referência de
+propriedade, a imagem e os recursos coincidiram com o pedido. O aumento para
+duas réplicas propagou-se ao \textit{Deployment}. Após a escrita direta de
+zero réplicas no derivado, o mesmo objeto voltou a apresentar duas prontas.
+A exclusão do \texttt{TenantWorkload} removeu o \textit{Deployment} e o
+\texttt{Tenant} permaneceu disponível. A execução de número
+\texttt{46544604102} identifica o registro, resumido no arquivo
+\texttt{test/cenarios/evidencias/c13-kind.txt}.
 
 \section{Defeitos encontrados pela avaliação}
 \label{sec:defeitos}

@@ -1,0 +1,9 @@
+Revisão: abba6a633ac45436994725c3fde5f789333b28d8
+Execução: https://github.com/sant125/tenantforge/actions/runs/46544604102/job/142291893846
+2026-12-01T00:25:01.7209019Z C13 aceito
+2026-12-01T00:25:01.7641668Z Kubernetes: v1.36.1
+2026-12-01T00:25:01.7974231Z Imagem do manager: sha256:630ba3d0d568c518a2017768ea18db3889c354a7fc44d084051b4797bfd5dcde
+2026-12-01T00:25:01.7975003Z Carga: nginx:alpine; imagem e recursos iguais aos declarados
+2026-12-01T00:25:01.7975984Z UID do TenantWorkload na referência de propriedade: 72f51f89-8b07-4ae5-ac9c-aeb68c328e7c
+2026-12-01T00:25:01.7976954Z Réplicas: 1 pronta -> 2 prontas -> desvio gravado de 0 -> 2 prontas no mesmo Deployment
+2026-12-01T00:25:01.7977776Z Após excluir o TenantWorkload: Deployment removido, Tenant disponível
