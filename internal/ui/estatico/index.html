@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TenantForge</title>
+<style>
+  :root { --borda:#d7d7dc; --texto:#1b1b1f; --fraco:#5f5f6b; --fundo:#fff; --caixa:#f7f7f9;
+          --ok:#1c7c3f; --nao:#b3261e; --acento:#2b4ea8; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+          --borda:#35353d; --texto:#e9e9ee; --fraco:#a6a6b2; --fundo:#141418; --caixa:#1d1d23;
+          --ok:#5fd68a; --nao:#ff8a80; --acento:#9bb4f5; } }
+  :root[data-theme="dark"] { --borda:#35353d; --texto:#e9e9ee; --fraco:#a6a6b2; --fundo:#141418;
+          --caixa:#1d1d23; --ok:#5fd68a; --nao:#ff8a80; --acento:#9bb4f5; }
+  * { box-sizing:border-box; }
+  body { margin:0; padding:24px 16px; background:var(--fundo); color:var(--texto);
+         font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+  .folha { max-width:960px; margin:0 auto; }
+  h1 { font-size:1.4rem; margin:0 0 4px; }
+  p.sub { color:var(--fraco); margin:0 0 24px; }
+  section { border:1px solid var(--borda); border-radius:10px; padding:16px; margin-bottom:20px;
+            background:var(--caixa); }
+  h2 { font-size:1rem; margin:0 0 12px; }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th,td { text-align:left; padding:8px 6px; border-bottom:1px solid var(--borda); }
+  th { color:var(--fraco); font-weight:600; }
+  .forma { display:grid; gap:10px; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); align-items:end; }
+  label { display:block; font-size:13px; color:var(--fraco); margin-bottom:4px; }
+  input,select { width:100%; padding:8px; border:1px solid var(--borda); border-radius:6px;
+                 background:var(--fundo); color:var(--texto); font:inherit; }
+  button { padding:9px 16px; border:0; border-radius:6px; background:var(--acento); color:#fff;
+           font:inherit; font-weight:600; cursor:pointer; }
+  button:disabled { opacity:.55; cursor:default; }
+  .marca { font-weight:600; }
+  .marca.sim { color:var(--ok); } .marca.nao { color:var(--nao); }
+  .aviso { margin-top:12px; padding:10px; border-radius:6px; border:1px solid var(--borda);
+           font-size:13px; white-space:pre-wrap; display:none; }
+  .aviso.ver { display:block; }
+  .vazio { color:var(--fraco); font-size:14px; }
+  code { background:var(--fundo); padding:1px 5px; border-radius:4px; font-size:13px; }
+</style>
+</head>
+<body>
+<div class="folha">
+  <h1>TenantForge</h1>
+  <p class="sub">Inquilinos do cluster. O estado vem de <code>status.conditions</code>, publicado pelo controller.</p>
+
+  <section>
+    <h2>Solicitar um inquilino</h2>
+    <form id="forma-inquilino" class="forma">
+      <div><label for="nome">Nome</label><input id="nome" required placeholder="cliente-exemplo"></div>
+      <div><label for="cliente">Cliente</label><input id="cliente" required placeholder="cliente-exemplo"></div>
+      <div><label for="porte">Porte</label>
+        <select id="porte"><option>Small</option><option selected>Medium</option><option>Large</option></select></div>
+      <div><label for="isolamento">Isolamento de rede</label>
+        <select id="isolamento"><option>Open</option><option selected>Isolated</option></select></div>
+      <div><label for="nos">Nós dedicados</label>
+        <select id="nos"><option value="false" selected>Não</option><option value="true">Sim</option></select></div>
+      <div><button type="submit">Criar</button></div>
+    </form>
+    <div id="aviso-inquilino" class="aviso"></div>
+  </section>
+
+  <section>
+    <h2>Inquilinos</h2>
+    <table>
+      <thead><tr><th>Nome</th><th>Cliente</th><th>Porte</th><th>Isolamento</th><th>Nós</th><th>Pronto</th><th>Motivo</th></tr></thead>
+      <tbody id="linhas"><tr><td colspan="7" class="vazio">Carregando…</td></tr></tbody>
+    </table>
+  </section>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+
+function avisar(el, texto, ok) {
+  el.textContent = texto;
+  el.style.borderColor = ok ? 'var(--ok)' : 'var(--nao)';
+  el.classList.add('ver');
+}
+
+async function carregar() {
+  const corpo = $('#linhas');
+  try {
+    const r = await fetch('/api/tenants');
+    const dados = await r.json();
+    if (!r.ok) throw new Error(dados.erro || 'falha ao listar');
+    if (!dados.length) {
+      corpo.innerHTML = '<tr><td colspan="7" class="vazio">Nenhum inquilino.</td></tr>';
+      return;
+    }
+    corpo.innerHTML = dados.map(t => {
+      const pronto = t.estado === 'True';
+      return `<tr>
+        <td>${t.nome}</td><td>${t.cliente}</td><td>${t.porte}</td><td>${t.isolamento}</td>
+        <td>${t.nosProprios ? 'Dedicados' : 'Compartilhados'}</td>
+        <td class="marca ${pronto ? 'sim' : 'nao'}">${pronto ? 'Sim' : 'Não'}</td>
+        <td>${t.motivo || ''}</td></tr>`;
+    }).join('');
+  } catch (e) {
+    corpo.innerHTML = `<tr><td colspan="7" class="vazio">${e.message}</td></tr>`;
+  }
+}
+
+$('#forma-inquilino').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  const aviso = $('#aviso-inquilino');
+  const botao = ev.target.querySelector('button');
+  botao.disabled = true;
+  try {
+    const r = await fetch('/api/tenants', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        nome: $('#nome').value.trim(), cliente: $('#cliente').value.trim(),
+        porte: $('#porte').value, isolamento: $('#isolamento').value,
+        nosProprios: $('#nos').value === 'true'
+      })
+    });
+    const dados = await r.json();
+    if (!r.ok) {
+      const origem = dados.origem ? ` (recusado pela ${dados.origem})` : '';
+      throw new Error((dados.erro || 'falha') + origem);
+    }
+    avisar(aviso, `Inquilino ${dados.nome} criado.`, true);
+    ev.target.reset();
+    carregar();
+  } catch (e) {
+    avisar(aviso, e.message, false);
+  } finally {
+    botao.disabled = false;
+  }
+});
+
+carregar();
+setInterval(carregar, 5000);
+</script>
+</body>
+</html>
