@@ -58,7 +58,7 @@ situação de cada um neste trabalho.
 Carga de um inquilino alcança pela rede a de outro, por ausência de política restritiva & \textit{NetworkPolicy} & Coberto, RF04 e RF05, com efeito medido no cenário C5 \\
 Consumo de um inquilino degrada o desempenho dos demais no mesmo \textit{cluster} & \textit{ResourceQuota} & Coberto, RF03, com efeito medido nos cenários C1 e C4 \\
 Carga sem limite individual esgota o nó mesmo sob cota agregada & \textit{LimitRange} & Não implementado, registrado entre os trabalhos futuros \\
-Fuga de contêiner alcança cargas de outros inquilinos no mesmo nó & Nós dedicados ao inquilino & Coberto, RF11, com avaliação pendente no cenário C7 \\
+Fuga de contêiner alcança cargas de outros inquilinos no mesmo nó & Nós dedicados ao inquilino & Coberto, RF11, com efeito medido no cenário C7 \\
 Nó comprometido lê objetos sensíveis de outro inquilino & Autorizador de nós e \textit{NodeRestriction} & Fora do artefato, discutido na Seção 2.7.3 \\
 Permissão excessiva sobre recursos de escopo de \textit{cluster} atravessa a fronteira lógica inteira & RBAC & Fora do escopo, com as responsabilidades delimitadas na Seção~\ref{sec:rbac-fora} \\
 \bottomrule
@@ -255,7 +255,7 @@ código.
 \textit{Namespace}, \textit{ResourceQuota} e \textit{NetworkPolicy} derivados do recurso \texttt{Tenant} & Implementado & Núcleo do isolamento lógico \\
 Propriedade e remoção em cascata por \textit{ownerReferences} & Implementado & \\
 Externalização de parâmetros em \textit{ConfigMap} & Implementado & \\
-Capacidade dedicada por inquilino com Karpenter & Implementado, avaliação pendente & Depende de provedor com substrato de nuvem, avaliado no cenário C7 \\
+Capacidade dedicada por inquilino com Karpenter & Implementado & Avaliado no cenário C7, em \textit{cluster} gerenciado Amazon EKS \\
 \textit{Webhook} de admissão para mutação & Implementado & Injeta nas cargas o seletor e a tolerância do inquilino, conforme a Seção 2.7.3 \\
 Publicação de estado em \texttt{status.conditions} & Implementado & Condição \texttt{Available}, com o motivo da falha quando houver \\
 \textit{Webhook} de admissão para validação & Fora do escopo & Discutido como o que separaria a dedicação de nós de uma fronteira de segurança \\
@@ -269,11 +269,18 @@ Interface gráfica de preenchimento & Fora do escopo & Limitação discutida na 
 
 O provisionamento de capacidade computacional dedicada por inquilino integra o
 escopo e é implementado por meio do Karpenter \cite{karpenter}, que provisiona e
-desprovisiona nós sob demanda a partir de um recurso declarativo. O código que
-emite esse recurso existe, e o que falta é a evidência de que o nó é
-efetivamente criado e recebe as cargas do inquilino, verificação que depende de
-um provedor com substrato de nuvem e está prevista no cenário C7. Por isso o
-item aparece como implementado com avaliação pendente, e não como implementado.
+desprovisiona nós sob demanda a partir de um recurso declarativo. A verificação
+desse item exige provedor com substrato de nuvem, porque em ambiente local o
+recurso é aceito pela API sem nunca resultar em nó, e foi conduzida no cenário
+C7, em \textit{cluster} gerenciado Amazon EKS.
+
+Esse item merece destaque no escopo por uma razão que o Capítulo 7 desenvolve.
+A propriedade entre o inquilino e o recurso de capacidade faz com que o ciclo de
+vida da máquina acompanhe o ciclo de vida do inquilino: declarar o inquilino
+provisiona a capacidade, e removê-lo a devolve, sem passo manual e sem deixar
+capacidade órfã. É o ponto em que o recorte deste trabalho se distingue dos
+projetos que governam inquilinos dentro da capacidade que já existe, discutidos
+na Seção~\ref{sec:correlatos}.
 O suporte equivalente sobre os grupos de nós gerenciados de outros provedores,
 como o redimensionamento automático nativo do Google Kubernetes Engine, fica
 como evolução, por depender de mecanismo distinto de provisionamento.

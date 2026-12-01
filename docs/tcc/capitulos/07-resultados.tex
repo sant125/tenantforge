@@ -60,7 +60,7 @@ C3c & Cota alterada para 99 CPU e política reduzida a um tipo restauradas ao es
 C4 & Cota convergida para 4 CPU e 8 GiB ao mudar o porte, com política e \textit{Namespace} inalterados & Aceito \\
 C5 & Conexão vinda de outro \textit{Namespace} recusada, conexão interna aceita e resolução de nomes funcional, após a correção descrita na Seção~\ref{sec:defeitos} & Aceito \\
 C6 & \textit{Namespace} e derivados removidos em até seis segundos, sem objetos remanescentes & Aceito \\
-C7 & Não executado nesta versão & Pendente \\
+C7 & \textit{NodePool} emitido com a marcação e o rótulo do inquilino; nó \texttt{t3.medium} provisionado pelo Karpenter em \textit{cluster} Amazon EKS, trazendo os dois; carga do inquilino em execução nesse nó, com o total de nós passando de dois para três. Removido o \texttt{Tenant}, o \textit{NodePool} saiu pela cascata de propriedade e o nó foi desprovisionado, voltando o total a dois & Aceito \\
 C8 & Dois inquilinos convergidos para os novos limites após alteração do \textit{ConfigMap}, sem reinício do processo & Aceito \\
 C9 & Uma transferência da \textit{Lease} para a réplica sobrevivente, que restaurou a cota de 99 para 1 CPU. Intervalo observado de 20,015~s entre o pedido de encerramento e a correção & Aceito \\
 C10 & Laço completo executado com a conta de serviço prevista, sem recusa por autorização, após a correção descrita na Seção~\ref{sec:defeitos} & Aceito \\

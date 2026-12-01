@@ -33,7 +33,7 @@ RF07 & Recriar automaticamente qualquer recurso derivado que tenha sido removido
 RF08 & Remover em cascata todos os recursos derivados quando o \textit{Tenant} for excluído. & Implementado \\
 RF09 & Obter parâmetros operacionais a partir de um \textit{ConfigMap} externo, sem exigir nova compilação do \textit{controller}. Abrange os limites de cada porte, os rótulos do \textit{Namespace} e os parâmetros da capacidade dedicada. & Implementado \\
 RF10 & Reconciliar todos os \textit{Tenants} existentes quando o \textit{ConfigMap} de configuração for alterado. & Implementado \\
-RF11 & Provisionar capacidade computacional dedicada ao inquilino quando solicitado no campo \texttt{nodePool}. & Implementado, avaliação pendente \\
+RF11 & Provisionar capacidade computacional dedicada ao inquilino quando solicitado no campo \texttt{nodePool}. & Implementado \\
 RF12 & Publicar o estado de cada inquilino em \texttt{status.conditions}, indicando se os recursos derivados estão convergidos. & Implementado \\
 RF13 & Restaurar a especificação declarada de qualquer recurso derivado que tenha sido alterado fora do processo, sobrescrevendo o valor divergente. & Implementado \\
 RF14 & Injetar, na admissão das cargas do inquilino, o seletor e a tolerância que as direcionam aos nós dedicados a ele. & Implementado \\
@@ -69,12 +69,12 @@ como está, inclusive quando aponta para outro inquilino. Os dois limites têm
 caso de teste correspondente e são avaliados no cenário C11, enquanto o cenário
 C7 permanece responsável pelo provisionamento do nó.
 
-A terceira é o RF11, cuja situação mudou de \textit{em implementação} para
-\textit{implementado, avaliação pendente}. O código que emite o
-\textit{NodePool} do Karpenter existe e compõe o laço de reconciliação, de modo
-que descrevê-lo como em implementação não corresponde ao estado do repositório.
-O que falta é a evidência de efeito, que depende de provedor com substrato de
-nuvem e é produzida pelo cenário C7.
+A terceira é o RF11, que esta versão passa a registrar como implementado, e
+não mais como implementado com avaliação pendente. A diferença não é de código,
+e sim de evidência: o cenário C7 foi executado em \textit{cluster} gerenciado
+Amazon EKS e observou o nó efetivamente provisionado, com a marcação e o rótulo
+do inquilino, e a carga agendada nele. O mesmo cenário observou a remoção do nó
+quando o inquilino é excluído, conforme a Seção~\ref{sec:execucao-cenarios}.
 
 A quarta diz respeito aos rótulos aplicados ao \textit{Namespace}, e decorre de
 um defeito encontrado ao conferir o código contra esta tabela. Além do rótulo
