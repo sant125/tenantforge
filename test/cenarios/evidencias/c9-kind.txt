@@ -1,0 +1,8 @@
+C9 aceito
+Imagem do manager: sha256:0da02096b6c66d2d1e16158b3354a70a22f7bd6c14d26787abebbe8ecc270692
+Kubernetes: v1.36.1
+Lease: c9-a -> c9-b; uma transição
+Último início de reconciliação na líder: 2026-11-29T01:20:12.039224610Z
+Primeiro início de reconciliação na sucessora: 2026-11-29T01:20:32.468689417Z
+CPU na cota: 1 -> 99 -> 1
+Pedido de encerramento até observação da cota restaurada: 20015 ms

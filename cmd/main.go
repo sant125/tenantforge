@@ -43,7 +43,10 @@ import (
 	karpenterapis "sigs.k8s.io/karpenter/pkg/apis"
 	karpenterapisv1 "sigs.k8s.io/karpenter/pkg/apis/v1"
 
+	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+
+	webhookv1 "github.com/sant125/tenantforge/internal/webhook/v1"
 	// +kubebuilder:scaffold:imports
 )
 
@@ -62,6 +65,7 @@ func init() {
 	metav1.AddToGroupVersion(scheme, karpenterGV)
 
 	scheme.AddKnownTypes(karpenterGV, &karpenterapisv1.NodePool{}, &karpenterapisv1.NodePoolList{})
+	utilruntime.Must(corev1.AddToScheme(scheme))
 	// +kubebuilder:scaffold:scheme
 }
 
@@ -212,9 +216,27 @@ func main() {
 		IngressSourceLabelValue: ingressSourceLabelValue,
 		ConfigMapName:           configMapName,
 		ConfigMapNamespace:      configMapNamespace,
-		EnableNodePool:          enableNodePool
+		EnableNodePool:          enableNodePool,
 	}).SetupWithManager(mgr); err != nil {
 		setupLog.Error(err, "Failed to create controller", "controller", "tenant")
+		os.Exit(1)
+	}
+	// O webhook so faz sentido junto da capacidade dedicada: sem NodePool nao ha
+	// no rotulado nem marcacao a tolerar, e injetar o seletor deixaria a carga
+	// sem no elegivel. A variavel de ambiente continua existindo para rodar o
+	// operator fora do cluster, onde nao ha certificado servido.
+	// nolint:goconst
+	if os.Getenv("ENABLE_WEBHOOKS") != "false" {
+		if err := webhookv1.SetupPodWebhookWithManager(mgr, enableNodePool); err != nil {
+			setupLog.Error(err, "Failed to create webhook", "webhook", "Pod")
+			os.Exit(1)
+		}
+	}
+	if err := (&controller.TenantWorkloadReconciler{
+		Client: mgr.GetClient(),
+		Scheme: mgr.GetScheme(),
+	}).SetupWithManager(mgr); err != nil {
+		setupLog.Error(err, "Failed to create controller", "controller", "tenantworkload")
 		os.Exit(1)
 	}
 	// +kubebuilder:scaffold:builder

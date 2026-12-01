@@ -1,0 +1,48 @@
+# Parametros operacionais do controller, lidos a cada reconciliacao.
+#
+# A ausencia deste objeto nao e tratada com valores padrao silenciosos: o laco
+# registra erro, publica a causa em status.conditions e reenfileira o pedido.
+# Aplicar um padrao implicito produziria inquilinos com configuracao diferente
+# da pretendida sem que nada o indicasse.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: config
+  namespace: system
+data:
+  config.yaml: |
+    # Rotulos extras aplicados ao Namespace do inquilino. Servem a integracoes
+    # que dependem de marcacao, como a injecao de sidecar de uma malha de
+    # servicos. Os rotulos de identidade do inquilino sao sempre aplicados pelo
+    # controller e nao podem ser sobrescritos aqui.
+    namespaceLabels: {}
+
+    # Limites agregados por porte de servico. A chave e o valor declarado em
+    # spec.tier do Tenant, e o conjunto de portes aceitos continua fixo no
+    # esquema da CRD: o que se parametriza aqui e quanto cada porte vale, que e
+    # decisao de capacidade do cluster. Alem de cpu e memory, aceita qualquer
+    # recurso que a ResourceQuota entenda, como pods ou
+    # requests.storage.
+    #
+    # Um porte sem limites definidos interrompe a reconciliacao com erro, em vez
+    # de receber um padrao embutido.
+    tiers:
+      Small:
+        cpu: "1"
+        memory: 2Gi
+      Medium:
+        cpu: "2"
+        memory: 4Gi
+      Large:
+        cpu: "4"
+        memory: 8Gi
+
+    # Parametros da capacidade dedicada, usados apenas quando o inquilino
+    # declara nodePool e o processo roda com --enable-node-pool.
+    # O NodeClass e obrigatorio no NodePool do Karpenter e e especifico do
+    # provedor: na AWS, group karpenter.k8s.aws e kind EC2NodeClass.
+    instanceTypes: []
+    maxSize: 0
+    nodeClassGroup: ""
+    nodeClassKind: ""
+    nodeClassName: ""

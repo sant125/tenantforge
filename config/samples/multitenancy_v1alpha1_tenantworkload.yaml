@@ -1,0 +1,15 @@
+apiVersion: multitenancy.tenantforge.io/v1alpha1
+kind: TenantWorkload
+metadata:
+  name: site
+  namespace: tenant-sample
+spec:
+  image: nginx:alpine
+  replicas: 1
+  resources:
+    requests:
+      cpu: 50m
+      memory: 32Mi
+    limits:
+      cpu: 200m
+      memory: 128Mi

@@ -1,5 +1,5 @@
 ## Append samples of your project ##
 resources:
 - multitenancy_v1alpha1_tenant.yaml
-- multitenancy_v1alpha1_customer-prod.yaml
+- multitenancy_v1alpha1_customer-prod.yml
 # +kubebuilder:scaffold:manifestskustomizesamples

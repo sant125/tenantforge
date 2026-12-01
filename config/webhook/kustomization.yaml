@@ -1,0 +1,23 @@
+resources:
+- manifests.yaml
+- service.yaml
+
+# O marcador +kubebuilder:webhook nao expressa namespaceSelector, entao ele entra
+# aqui. Sem esse filtro o webhook seria consultado na criacao de todo Pod do
+# cluster, e com failurePolicy=Fail a indisponibilidade do operator impediria
+# qualquer carga de subir, inclusive a do proprio plano de controle. Com o
+# filtro, o alcance dessa escolha fica restrito aos Namespaces de inquilino, que
+# sao os que o controller rotula (RF02).
+patches:
+- target:
+    group: admissionregistration.k8s.io
+    version: v1
+    kind: MutatingWebhookConfiguration
+    name: mutating-webhook-configuration
+  patch: |-
+    - op: add
+      path: /webhooks/0/namespaceSelector
+      value:
+        matchExpressions:
+        - key: tenantforge.io/tenant
+          operator: Exists

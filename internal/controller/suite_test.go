@@ -19,7 +19,9 @@ package controller
 import (
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -33,12 +35,23 @@ import (
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
 	"sigs.k8s.io/controller-runtime/pkg/log/zap"
 
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	karpenterapis "sigs.k8s.io/karpenter/pkg/apis"
+	karpenterv1 "sigs.k8s.io/karpenter/pkg/apis/v1"
+
 	multitenancyv1alpha1 "github.com/sant125/tenantforge/api/v1alpha1"
 	// +kubebuilder:scaffold:imports
 )
 
 // These tests use Ginkgo (BDD-style Go testing framework). Refer to
 // http://onsi.github.io/ginkgo/ to learn more about Ginkgo.
+
+const (
+	chaveConfigTeste   = "config.yaml"
+	rotuloIngressTeste = "tenantforge.io/ingress"
+	origemIngressTeste = "nginx"
+)
 
 var (
 	ctx       context.Context
@@ -63,11 +76,19 @@ var _ = BeforeSuite(func() {
 	err = multitenancyv1alpha1.AddToScheme(scheme.Scheme)
 	Expect(err).NotTo(HaveOccurred())
 
+	// O NodePool do Karpenter e escrito pelo laco quando a capacidade dedicada
+	// esta habilitada, entao o tipo precisa estar no Scheme do cliente de teste.
+	// O modulo nao expoe AddToScheme, por isso os tipos sao registrados do mesmo
+	// modo que o cmd/main.go faz.
+	karpenterGV := schema.GroupVersion{Group: karpenterapis.Group, Version: "v1"}
+	metav1.AddToGroupVersion(scheme.Scheme, karpenterGV)
+	scheme.Scheme.AddKnownTypes(karpenterGV, &karpenterv1.NodePool{}, &karpenterv1.NodePoolList{})
+
 	// +kubebuilder:scaffold:scheme
 
 	By("bootstrapping test environment")
 	testEnv = &envtest.Environment{
-		CRDDirectoryPaths:     []string{filepath.Join("..", "..", "config", "crd", "bases")},
+		CRDDirectoryPaths:     append([]string{filepath.Join("..", "..", "config", "crd", "bases")}, crdsDoKarpenter()...),
 		ErrorIfCRDPathMissing: true,
 	}
 
@@ -115,4 +136,22 @@ func getFirstFoundEnvTestBinaryDir() string {
 		}
 	}
 	return ""
+}
+
+// crdsDoKarpenter devolve o diretorio das CRDs do Karpenter dentro do cache de
+// modulos, para que o NodePool possa ser escrito no servidor de API de teste.
+//
+// O caminho sai do proprio go.mod em vez de ser fixado aqui, de modo que uma
+// atualizacao de versao nao quebre o teste em silencio. Se o modulo nao estiver
+// disponivel, devolve vazio e o cenario correspondence se declara pulado.
+func crdsDoKarpenter() []string {
+	saida, err := exec.Command("go", "list", "-m", "-f", "{{.Dir}}", "sigs.k8s.io/karpenter").Output()
+	if err != nil {
+		return nil
+	}
+	dir := filepath.Join(strings.TrimSpace(string(saida)), "pkg", "apis", "crds")
+	if _, err := os.Stat(dir); err != nil {
+		return nil
+	}
+	return []string{dir}
 }

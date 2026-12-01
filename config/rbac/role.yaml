@@ -7,38 +7,67 @@ rules:
 - apiGroups:
   - ""
   resources:
-  - namespaces
+  - configmaps
   verbs:
-  - create
-  - delete
   - get
   - list
-  - patch
+  - watch
+- apiGroups:
+  - ""
+  resources:
+  - namespaces
+  - resourcequotas
+  verbs:
+  - create
+  - get
+  - list
+  - update
+  - watch
+- apiGroups:
+  - apps
+  resources:
+  - deployments
+  verbs:
+  - create
+  - get
+  - list
+  - update
+  - watch
+- apiGroups:
+  - karpenter.sh
+  resources:
+  - nodepools
+  verbs:
+  - create
+  - get
+  - list
   - update
   - watch
 - apiGroups:
   - multitenancy.tenantforge.io
   resources:
   - tenants
+  - tenantworkloads
   verbs:
-  - create
-  - delete
   - get
   - list
-  - patch
-  - update
   - watch
 - apiGroups:
   - multitenancy.tenantforge.io
   resources:
   - tenants/finalizers
+  - tenants/status
+  - tenantworkloads/finalizers
+  - tenantworkloads/status
   verbs:
   - update
 - apiGroups:
-  - multitenancy.tenantforge.io
+  - networking.k8s.io
   resources:
-  - tenants/status
+  - networkpolicies
   verbs:
+  - create
   - get
-  - patch
+  - list
   - update
+  - watch

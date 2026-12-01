@@ -45,7 +45,25 @@ You can apply the samples (examples) from the config/sample:
 kubectl apply -k config/samples/
 ```
 
->**NOTE**: Ensure that the samples has default values to test it out.
+Once the sample tenant is ready, deploy its application:
+
+```sh
+kubectl wait --for=condition=Available tenant/tenant-sample --timeout=120s
+kubectl apply -f config/samples/multitenancy_v1alpha1_tenantworkload.yaml
+kubectl -n tenant-sample wait --for=condition=Applied tenantworkload/site --timeout=120s
+kubectl -n tenant-sample rollout status deployment/site
+```
+
+A namespaced `TenantWorkload` manages one Deployment of the same name. Set
+`spec.image`, CPU and memory in `spec.resources.requests`, and optional limits.
+Replicas default to one and may be zero. Change the workload to update the image
+or scale it. The controller restores its declared fields on Deployment changes.
+`Applied` reports that the Deployment spec was written. Check the rollout for
+Pod readiness. Deleting the workload garbage-collects its Deployment.
+
+To delegate application management, bind the generated workload editor role
+through a RoleBinding in the tenant namespace. Anyone allowed to create a
+TenantWorkload there can run an image under that namespace's policies.
 
 ### To Uninstall
 **Delete the instances (CRs) from the cluster:**

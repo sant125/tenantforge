@@ -1,0 +1,26 @@
+name: C13 TenantWorkload
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [avaliacao/c13]
+
+permissions:
+  contents: read
+
+jobs:
+  c13:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - name: Install Kind
+        run: |
+          curl -fsSLo "$RUNNER_TEMP/kind" https://kind.sigs.k8s.io/dl/v0.32.0/kind-linux-amd64
+          sudo install -m 0755 "$RUNNER_TEMP/kind" /usr/local/bin/kind
+      - name: Build manager from this revision
+        run: docker build -t tenantforge:c13 .
+      - name: Verify deployment lifecycle in a dedicated Kind cluster
+        run: bash test/cenarios/c13-tenantworkload.sh
