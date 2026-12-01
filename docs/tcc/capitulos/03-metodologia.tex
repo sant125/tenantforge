@@ -26,8 +26,17 @@ como construir algo que atenda a um critério, e questão de conhecimento, que
 pergunta o que é verdade sobre o mundo. Este trabalho parte de um problema de
 projeto e dele deriva a avaliação.
 
-A Tabela~\ref{tab:dsr} relaciona cada etapa do método ao que foi efetivamente
-executado.
+A sequência de etapas adotada não vem de \citeonline{hevner2004}, cuja
+contribuição é o enquadramento do paradigma e um conjunto de sete diretrizes
+para avaliar pesquisa de projeto, sem prescrever uma ordem de execução. A
+sequência operacional usada na Tabela~\ref{tab:dsr} é a de
+\citeonline{peffers2007}, que propõe um processo em seis atividades para
+pesquisa em sistemas de informação. A combinação é, portanto, deliberada e
+explícita: as diretrizes de rigor e relevância vêm de
+\citeonline{hevner2004}, o processo vem de \citeonline{peffers2007}, e a
+distinção entre problema de projeto e questão de conhecimento, que orienta a
+formulação da pergunta de pesquisa da Seção~\ref{sec:pergunta}, vem de
+\citeonline{wieringa2014}.
 
 \begin{table}[htb]
 \caption{\label{tab:dsr}Etapas do método e sua execução neste trabalho}
@@ -38,12 +47,55 @@ executado.
 Identificação do problema & Levantamento do procedimento manual de provisionamento de inquilinos e das falhas recorrentes associadas a ele, descritas na Seção~\ref{sec:problema}. \\
 Definição dos objetivos da solução & Tradução dessas falhas em requisitos verificáveis, apresentados no Capítulo 4. \\
 Projeto e desenvolvimento & Desenho da \textit{CustomResourceDefinition} e implementação incremental do laço de reconciliação, descritos nos Capítulos 5 e 6. \\
-Demonstração & Execução do artefato em \textit{cluster} local, com inquilinos de portes e níveis de isolamento distintos. \\
-Avaliação & Submissão do artefato aos cenários da Seção~\ref{sec:procedimento-avaliacao}, cada um com critério de aceite definido previamente. \\
+Demonstração & Execução do artefato nos ambientes da Seção~\ref{sec:ambiente}, com inquilinos de portes e níveis de isolamento distintos. \\
+Avaliação & Submissão do artefato aos cenários da Seção~\ref{sec:procedimento-avaliacao}, cada um com critério de aceite definido previamente e registro individual no Capítulo 7. \\
 Comunicação & Esta monografia e o repositório público do código-fonte. \\
 \bottomrule
 \end{tabular}
-\fonte{Elaborado pelo autor, com base em \citeonline{hevner2004}.}
+\fonte{Elaborado pelos autores, com base em \citeonline{peffers2007}.}
+\end{table}
+
+\subsection{Artefato e instrumentos de observação}
+\label{sec:instrumentos}
+
+A redação anterior deste trabalho afirmava que o artefato construído era também
+o instrumento de avaliação. A afirmação confunde duas coisas que o método
+distingue, e convém separá-las, porque é dessa separação que depende a
+independência entre o que se observa e o que observa.
+
+O artefato avaliado é o \textit{operator}: a \textit{CustomResourceDefinition}
+instalada no \textit{cluster} e o processo do \textit{controller} que reconcilia
+os objetos \texttt{Tenant}. É ele o objeto de estudo, e nada do que ele produz
+serve, por si, como prova de que funciona.
+
+Os instrumentos de observação são outros, externos ao laço, e estão relacionados
+na Tabela~\ref{tab:instrumentos}. A distinção tem consequência prática em dois
+pontos. O primeiro é que o registro produzido pelo próprio
+\textit{controller} é fonte de intenção, e não de resultado: ele diz o que o
+laço decidiu fazer, não o que passou a existir no \textit{cluster}. Toda
+afirmação sobre o estado resultante é verificada consultando a API, que é a
+fonte de verdade do estado observado. O segundo é que o cenário de isolamento de
+rede não pode ser verificado pela existência do objeto de política, e exige um
+instrumento que gere tráfego, conforme detalhado na
+Seção~\ref{sec:procedimento-avaliacao}.
+
+\begin{table}[htb]
+\caption{\label{tab:instrumentos}Instrumentos de observação utilizados na avaliação}
+\begin{tabular}{@{}p{4.4cm}p{9.2cm}@{}}
+\toprule
+\textbf{Instrumento} & \textbf{O que permite observar} \\
+\midrule
+Consulta à API com \texttt{kubectl} & Existência, especificação, metadados e referências de propriedade dos objetos derivados. É a fonte de verdade do estado resultante. \\
+Versão e geração nos metadados do objeto & Se houve escrita efetiva entre duas observações, pelos campos \texttt{metadata.resourceVersion} e \texttt{metadata.generation}. Usado no cenário de idempotência. \\
+Registro estruturado do \textit{controller} & Decisão tomada pelo laço em cada reconciliação, incluindo o resultado devolvido pela operação de criação ou atualização. \\
+\textit{Endpoint} de métricas do \textit{Manager} & Contagem de reconciliações, erros e latência da fila, em \texttt{/metrics}. \\
+Eventos do \textit{Namespace} de instalação & Transferência de liderança entre réplicas, registrada no objeto de eleição. \\
+Execução do laço sob a identidade da conta de serviço & Se as permissões declaradas bastam para o laço concluir, e se nada além delas foi concedido. O cliente assume a identidade da conta por personificação, contra um servidor de API com autorização habilitada, e a consulta pontual com \texttt{kubectl auth can-i} complementa a verificação no \textit{cluster}. \\
+Carga de teste geradora de tráfego & Se a política de rede é efetivamente aplicada pelo \textit{plugin} de rede, por tentativa de conexão permitida e bloqueada. \\
+Testes automatizados com \textit{envtest} & Comportamento do laço e do \textit{webhook} contra um servidor de API real, sem nó, para os cenários que não dependem de execução de carga. A admissão é exercitada de ponta a ponta: o objeto submetido passa pelo registro de \textit{webhook} instalado no ambiente de teste. \\
+\bottomrule
+\end{tabular}
+\fonte{Elaborado pelos autores.}
 \end{table}
 
 \section{Condução do desenvolvimento}
@@ -71,88 +123,336 @@ contra a API do \textit{cluster} de teste; e verificação manual dos objetos
 resultantes. O histórico do repositório preserva o registro dessa sequência, e
 cada incremento corresponde a um ponto de verificação.
 
+\subsection{Execução fora do cluster e o que isso deixa de testar}
+\label{sec:fora-do-cluster}
+
 A execução do \textit{controller} fora do \textit{cluster} durante o
 desenvolvimento merece registro metodológico, porque muda o que está sendo
-testado. Nessa modalidade, o processo usa as credenciais do usuário e não a
-conta de serviço do \textit{operator}, de modo que as regras de RBAC geradas não
-são exercitadas. A validação dessas regras exige a execução do artefato dentro
-do \textit{cluster}, com a conta de serviço prevista.
+testado. Nessa modalidade, o processo usa as credenciais do usuário que o
+iniciou, e não a conta de serviço do \textit{operator}. Como essas credenciais
+são de administração do \textit{cluster}, nenhuma requisição do laço é recusada
+por falta de permissão, de modo que as regras de RBAC geradas a partir dos
+marcadores não são exercitadas. Uma regra ausente ou insuficiente é invisível
+nessa modalidade e só aparece quando o processo passa a se autenticar como a
+conta de serviço prevista.
+
+A verificação dessa modalidade é, por isso, um cenário próprio do procedimento
+de avaliação, e não uma etapa informal. Ela é conduzida em três passos. O
+primeiro é estático e antecede qualquer execução: comparar a lista de recursos e
+verbos que o laço exerce, obtida por leitura do código, com as regras presentes
+no \textit{ClusterRole} gerado, de modo a detectar divergência antes de ir ao
+\textit{cluster}. O segundo é a verificação direta de cada permissão com
+\texttt{kubectl auth can-i}, assumindo a identidade da conta de serviço, o que
+responde individualmente por recurso e verbo sem depender de o laço passar por
+aquele caminho de código. O terceiro é a implantação do artefato no
+\textit{cluster}, com a conta de serviço e os vínculos gerados pelo projeto, e a
+reexecução dos cenários de criação, correção de desvio e remoção nessa
+modalidade. Esse terceiro passo é o cenário C10 da
+Seção~\ref{sec:procedimento-avaliacao}, e o critério de aceite é a ausência de
+recusa por autorização nos registros do processo durante a execução dos demais
+cenários.
+
+O momento previsto para essa verificação é posterior à conclusão dos cenários C1
+a C6 na modalidade de desenvolvimento, por uma razão de ordem de depuração: se a
+implantação for feita antes, uma falha de reconciliação admite duas causas
+simultâneas, erro na regra de negócio e permissão ausente, e distingui-las custa
+mais do que executar as duas etapas em sequência.
 
 \section{Ambiente experimental}
 \label{sec:ambiente}
 
-A avaliação usa dois ambientes, por uma razão de capacidade e não de
-preferência. Os cenários de isolamento lógico foram executados em
-\textit{cluster} local provisionado com \textit{kind} \cite{kind}, que executa
-os nós do Kubernetes como contêineres na própria máquina. A opção por ambiente
-local atende ao requisito de portabilidade: validar o artefato sem depender de
-provedor de nuvem sustenta a afirmação de que ele não contém dependência
-específica de fornecedor. As versões utilizadas estão na
+A avaliação usa duas configurações de \textit{cluster}, por uma razão de
+capacidade e não de preferência. As versões das ferramentas e do projeto estão
+na Tabela~\ref{tab:versoes}, e os parâmetros de cada \textit{cluster} na
 Tabela~\ref{tab:ambiente}.
 
-O cenário de provisionamento de nós dedicados não é executável nesse ambiente. O
-\textit{kind} não possui substrato de nuvem para criar máquinas, de modo que um
-recurso do Karpenter aplicado ali seria aceito pela API sem nunca resultar em nó
-novo, o que validaria a escrita do objeto e não o seu efeito. Esse cenário é
-avaliado em \textit{cluster} gerenciado Amazon EKS, ambiente em que o Karpenter
-tem provisionador real. A separação é deliberada: o que pode ser verificado
+A primeira é um \textit{cluster} local provisionado com \textit{kind}
+\cite{kind}, que executa os nós do Kubernetes como contêineres na própria
+máquina. Nele são executados todos os cenários que não dependem de
+provisionamento real de nós. A opção por ambiente local atende ao requisito de
+portabilidade do núcleo do artefato: validar a criação, a convergência e a
+remoção dos recursos derivados sem depender de provedor de nuvem sustenta a
+afirmação de que essa parte do artefato não contém dependência específica de
+fornecedor.
+
+O cenário de isolamento de rede exige desse ambiente uma condição adicional, que
+a documentação da plataforma enuncia: o efeito de uma \textit{NetworkPolicy}
+depende de o \textit{plugin} de rede do \textit{cluster} implementá-la
+\cite{k8sdocs-networkpolicy}. Sem essa implementação, a política é aceita e
+persistida pelo servidor de API sem produzir bloqueio algum, e o cenário
+validaria a escrita do objeto em vez do isolamento pretendido. Em vez de supor
+que o \textit{plugin} em uso a implementa, o roteiro verifica essa condição na
+própria execução, conforme descrito na Seção~\ref{sec:procedimento-avaliacao}.
+
+A segunda modalidade prevista usa um \textit{cluster} Amazon EKS para o cenário
+de provisionamento de nós dedicados. Esse cenário não é executável no ambiente
+local: o \textit{kind} não possui substrato de nuvem para criar máquinas, de
+modo que um recurso do Karpenter aplicado ali é aceito pela API sem nunca
+resultar em nó novo. A separação é deliberada: o que pode ser verificado
 localmente permanece local, e apenas o que exige infraestrutura de nuvem migra
 para ela.
 
 \begin{table}[htb]
-\caption{\label{tab:ambiente}Versões do ambiente experimental}
-\begin{tabular}{@{}p{6.0cm}p{7.6cm}@{}}
+\caption{\label{tab:versoes}Versões das ferramentas e do projeto}
+\begin{tabular}{@{}p{5.6cm}p{8.5cm}@{}}
 \toprule
-\textbf{Componente} & \textbf{Versão} \\
+\textbf{Item} & \textbf{Versão} \\
 \midrule
-Go & 1.26.6 \\
+Go (cadeia de ferramentas) & 1.27.1 \\
+Diretiva \texttt{go} do módulo & 1.26.6 \\
 Kubebuilder & 4.15.0 \\
 \texttt{controller-runtime} & 0.24.1 \\
 \texttt{k8s.io/api} e \texttt{k8s.io/apimachinery} & 0.36.0 \\
-\textit{kind} & 0.32.0 \\
+\texttt{sigs.k8s.io/karpenter} & 1.14.1 \\
+\texttt{kubectl} & 1.35.0 \\
+cert-manager & emissor do certificado do \textit{webhook}, versão a registrar no Capítulo 7 \\
+\textit{envtest} & servidor de API v1.36.1 nos testes iniciais e v1.36.2 na repetição da suíte completa, com \textit{etcd} 3.6.8 \\
 Módulo do projeto & \texttt{github.com/sant125/tenantforge} \\
-Grupo e versão da API & \texttt{multitenancy.tenantforge.io/v1alpha1} \\
+Grupo da API & \texttt{multitenancy.tenantforge.io} \\
+Versão da API & \texttt{v1alpha1} \\
+Base da árvore de trabalho avaliada & \texttt{94547cd}, com alterações locais \\
 \bottomrule
 \end{tabular}
-\fonte{Elaborado pelo autor.}
+\fonte{Elaborado pelos autores.}
 \end{table}
+
+\begin{table}[htb]
+\caption{\label{tab:ambiente}Parâmetros dos clusters de avaliação}
+\begin{tabular}{@{}p{3.6cm}p{5.6cm}p{4.8cm}@{}}
+\toprule
+\textbf{Parâmetro} & \textbf{Ambiente local} & \textbf{Ambiente gerenciado} \\
+\midrule
+Cenários previstos & C1 a C6 e C8 a C13 & C7 \\
+Provisionamento & \textit{kind} 0.32.0 & Amazon EKS \\
+Versão do Kubernetes & v1.36.1, imagem \texttt{kindest/node} & a registrar no Capítulo 7 \\
+Topologia & um nó único, acumulando plano de controle e carga & a registrar no Capítulo 7 \\
+Runtime de contêineres & \texttt{containerd} 2.3.1 & a registrar no Capítulo 7 \\
+\textit{Plugin} de rede & \textit{kindnet}, cuja aplicação de \textit{NetworkPolicy} é verificada a cada execução do cenário C5 & padrão do serviço, a registrar no Capítulo 7 \\
+Capacidade do nó & 16 CPU, 7,1 GiB de memória e limite de 110 \textit{Pods} & definida pelo \textit{NodePool} emitido, a registrar no Capítulo 7 \\
+Karpenter & não instalado & versão e \textit{NodeClass} a registrar no Capítulo 7 \\
+Região & não se aplica & a registrar no Capítulo 7 \\
+\bottomrule
+\end{tabular}
+\fonte{Elaborado pelos autores.}
+\end{table}
+
+A revisão da Tabela~\ref{tab:versoes} identifica a base do desenvolvimento.
+A avaliação inclui alterações locais no reconciliador, na admissão, nos testes
+e nos manifestos. Sua reprodução exige a árvore de trabalho correspondente,
+incluindo os roteiros em \texttt{test/cenarios}. Os parâmetros do ambiente gerenciado
+permanecem em aberto nesta versão porque o \textit{cluster} é provisionado no
+momento da execução do cenário C7, e registrar valores antes disso produziria
+informação não verificável.
 
 \section{Procedimento de avaliação}
 \label{sec:procedimento-avaliacao}
 
 A avaliação é funcional e baseada em cenários. Cada cenário parte de um estado
 inicial conhecido, aplica uma ação e verifica um critério de aceite definido
-antes da execução, conforme a Tabela~\ref{tab:cenarios}. Os cenários de C1 a C6
-são executados no ambiente local e o cenário C7 no \textit{cluster} gerenciado. Os cenários cobrem os
-requisitos não funcionais de idempotência e convergência, que são as duas
-propriedades que distinguem o artefato de um procedimento de aplicação única.
+antes da execução, conforme a Tabela~\ref{tab:cenarios}.
+
+O registro de cada cenário no Capítulo 7 segue uma estrutura fixa, com cinco
+campos: estado inicial, ação executada, resultado esperado, resultado observado
+e evidência. O campo de evidência identifica o instrumento da
+Tabela~\ref{tab:instrumentos} que sustenta a observação e reproduz o trecho
+relevante da sua saída. O roteiro que agrupa C1 a C4, C6, C8 e C12 repete
+esses cenários em três \textit{clusters} recriados do zero. C5, C9, C10 e C11
+possuem procedimentos específicos. A escolha de repetir tem motivo: um laço de reconciliação depende de
+ordem de eventos e de tempo de sincronização do \textit{cache}, e uma falha
+intermitente não apareceria em execução única. Falhas observadas durante as
+execuções são relatadas mesmo quando a execução seguinte foi bem-sucedida, com a
+causa identificada quando houver.
 
 \begin{table}[htb]
 \caption{\label{tab:cenarios}Cenários de avaliação}
-\begin{tabular}{@{}p{1.0cm}p{5.6cm}p{6.9cm}@{}}
+\SingleSpacing
+\footnotesize
+\begin{tabular}{@{}p{1.5cm}p{3.2cm}p{3.4cm}p{4.9cm}@{}}
 \toprule
-\textbf{Cód.} & \textbf{Ação} & \textbf{Critério de aceite} \\
+\textbf{Cód.} & \textbf{Estado inicial} & \textbf{Ação} & \textbf{Resultado esperado} \\
 \midrule
-C1 & Criar um \textit{Tenant}. & \textit{Namespace}, cota e política de rede criados, com referência de propriedade apontando para o \textit{Tenant}. \\
-C2 & Reaplicar o mesmo manifesto sem alteração. & Nenhuma escrita efetiva no \textit{cluster}. \\
-C3 & Remover o \textit{Namespace} manualmente, com o \textit{controller} em execução. & \textit{Namespace} recriado sem reinício do processo. \\
-C4 & Alterar o porte declarado. & Cota convergida para os novos limites, demais recursos inalterados. \\
-C5 & Declarar isolamento de rede. & Política restritiva aplicada, com liberação de DNS e do controlador de entrada. \\
-C6 & Remover o \textit{Tenant}. & Todos os recursos derivados removidos pelo coletor de lixo. \\
-C7 & Declarar capacidade dedicada, em \textit{cluster} EKS. & Recurso do Karpenter criado e nó efetivamente provisionado para o inquilino. \\
+C1 & \textit{CRD} instalada, \textit{ConfigMap} presente, nenhum \texttt{Tenant} & Criar um \texttt{Tenant} de porte \texttt{Medium} & \textit{Namespace}, cota e política de rede criados, cada um com referência de propriedade apontando para o \texttt{Tenant} \\
+C2 & \texttt{Tenant} do C1 convergido & Reaplicar o mesmo manifesto sem alteração & Nenhuma escrita efetiva nos recursos derivados, verificada por \texttt{resourceVersion} inalterada e pelo resultado devolvido pela operação de criação ou atualização \\
+C3a & \texttt{Tenant} convergido, \textit{controller} em execução & Remover o \textit{Namespace} & \textit{Namespace} recriado sem reinício do processo \\
+C3b & \texttt{Tenant} convergido, \textit{controller} em execução & Remover a cota e a política de rede individualmente & Cada recurso recriado, sem afetar os demais \\
+C3c & \texttt{Tenant} convergido, \textit{controller} em execução & Editar a cota e a política de rede, alterando limites e regras & Especificação de cada recurso restaurada ao estado declarado \\
+C4 & \texttt{Tenant} de porte \texttt{Medium} convergido & Alterar o porte para \texttt{Large} & Cota convergida para os novos limites, demais recursos inalterados \\
+C5 & \textit{Cluster} com \textit{plugin} de rede que aplica política & Criar \texttt{Tenant} com isolamento declarado e executar cargas de teste & Conexão de outro \textit{Namespace} recusada, conexão interna ao \textit{Namespace} aceita e resolução de DNS funcional \\
+C6 & \texttt{Tenant} convergido & Remover o \texttt{Tenant} & Recursos derivados efetivamente removidos, com registro do tempo até a remoção e das condições que a impeçam \\
+C7 & \textit{Cluster} EKS com Karpenter instalado & Criar \texttt{Tenant} com capacidade dedicada e submeter carga a ele & \textit{NodePool} criado, nó provisionado com a marcação e o rótulo do inquilino, e carga agendada nesse nó \\
+C8 & Dois \texttt{Tenants} convergidos & Alterar o \textit{ConfigMap} de parâmetros & Todos os \texttt{Tenants} reconciliados com os novos parâmetros, sem reinício do processo \\
+C9 & Duas réplicas do \textit{controller} com eleição de líder & Encerrar a réplica líder & Liderança transferida e reconciliação retomada pela réplica remanescente \\
+C10 & Artefato implantado com a conta de serviço prevista & Reexecutar criação, correção e remoção & Recursos convergidos e removidos conforme o pedido, sem recusas de autorização nos registros do processo \\
+C11 & \texttt{Tenant} com capacidade dedicada e \textit{webhook} registrado & Criar uma carga no \textit{Namespace} do inquilino, e depois outra declarando o direcionamento de um vizinho & Na primeira, seletor e tolerância do inquilino gravados pelo servidor de API; na segunda, a declaração da carga preservada \\
+C12 & \texttt{Tenant} convergido, com condição favorável publicada & Remover o \textit{ConfigMap} de parâmetros e observar o inquilino & Condição desfavorável publicada com o motivo, nenhum recurso derivado alterado, e retomada da convergência quando o \textit{ConfigMap} é recriado \\
 \bottomrule
 \end{tabular}
-\fonte{Elaborado pelo autor.}
+\fonte{Elaborado pelos autores.}
 \end{table}
 
-O cenário C3 exige um cuidado metodológico específico. Um \textit{controller}
-reconcilia todos os objetos observados ao iniciar, o que significa que remover o
-\textit{Namespace} com o processo parado e em seguida iniciá-lo produziria a
-recriação do recurso sem que isso demonstrasse qualquer reação a evento. Para
-que o cenário meça o que se propõe, a remoção foi executada com o processo já em
-funcionamento, isolando a reação ao evento da sincronização inicial.
+O cenário complementar C13 parte de um inquilino disponível em \textit{kind}.
+O pedido de aplicação deve gerar um \textit{Deployment} com o mesmo nome e
+\textit{Namespace}, referência ao identificador do \texttt{TenantWorkload},
+imagem e recursos correspondentes e uma réplica pronta. Aumentar o pedido para
+duas réplicas deve concluir a atualização. O roteiro grava então zero réplicas
+diretamente no derivado e exige a volta a duas prontas no mesmo objeto.
+Excluir a carga deve remover o \textit{Deployment} e preservar o inquilino.
 
-% Lacuna conhecida: estes seis cenários mostram que o artefato funciona, não que
-% ele é melhor que o procedimento manual. Acrescentar uma comparação simples
-% (número de objetos e de linhas de manifesto por inquilino nos dois modos, e
-% tempo até a convergência) é barato e sustenta a discussão do capítulo 7.
+Os cenários a seguir exigem nota sobre o método de verificação, porque neles a
+observação mais imediata não comprova o que se pretende afirmar.
+
+O cenário C2 verifica ausência de escrita, e a saída \texttt{unchanged} de uma
+reaplicação de manifesto não serve como prova. Essa saída informa que o objeto
+enviado pelo cliente coincide com o que está persistido, o que diz respeito à
+requisição do cliente e não ao comportamento do laço, que pode ter escrito antes
+ou depois dela. A verificação adotada combina dois instrumentos independentes. O
+primeiro é o campo \texttt{metadata.resourceVersion} de cada recurso derivado,
+capturado antes e depois da reconciliação. Uma versão inalterada é compatível
+com uma requisição de atualização que devolveu ao servidor o mesmo objeto.
+O segundo instrumento é o resultado
+devolvido pela função de criação ou atualização do \textit{controller-runtime},
+que distingue criação, atualização e nenhuma operação, e que o laço registra em
+cada reconciliação. Os dois precisam concordar para o cenário ser aceito.
+
+A exigência de concordância não é redundância. Durante esta revisão, o segundo
+instrumento revelou uma escrita que o primeiro não revelava: o laço emitia uma
+atualização do \textit{Namespace} a cada reconciliação, e a versão do recurso
+permanecia inalterada porque o servidor de API, ao constatar que o objeto
+resultante era igual ao armazenado, não a incrementa. O caso está descrito no
+Capítulo 4, junto do RNF01, e justifica manter os dois instrumentos.
+
+O cenário C3 foi desdobrado em três, porque recriar um recurso removido e
+restaurar um recurso alterado são comportamentos distintos, que percorrem
+caminhos diferentes do código e podem falhar de modo independente. O C3a trata
+da remoção do \textit{Namespace}, que arrasta os objetos nele contidos. O C3b
+trata da remoção individual dos recursos derivados, mantendo o
+\textit{Namespace}. O C3c trata da alteração desses recursos sem removê-los,
+caso em que a convergência depende de o laço sobrescrever a especificação
+observada, e não apenas de constatar que o objeto existe. Em todos os três, a
+remoção ou alteração é executada com o processo do \textit{controller} já em
+funcionamento, nunca com ele parado. A razão é que um \textit{controller}
+reconcilia todos os objetos observados ao iniciar, de modo que remover um
+recurso com o processo parado e em seguida iniciá-lo produziria a recriação sem
+demonstrar reação a evento.
+
+O cenário C5 verifica aplicação de política de rede, e a existência do objeto
+\textit{NetworkPolicy} não demonstra que ele produz efeito. A verificação exige
+tráfego: duas cargas de teste no \textit{Namespace} do inquilino e uma terceira
+em outro \textit{Namespace}, com tentativas de conexão entre elas e uma consulta
+de resolução de nomes. O cenário é aceito quando a conexão vinda do outro
+\textit{Namespace} é recusada, a conexão entre as cargas do próprio
+\textit{Namespace} é aceita e a resolução de nomes continua funcionando, esta
+última porque a política declara liberação explícita de DNS.
+
+Observar bloqueio, porém, não é o mesmo que demonstrar que foi a política que
+bloqueou, e esse é o ponto em que o cenário pode enganar quem o executa. Uma
+carga que não chegou a iniciar, um \textit{plugin} de rede que não aplica
+políticas ou um ambiente com rede degradada produzem exatamente a mesma
+observação. O roteiro incorpora, por isso, duas salvaguardas que precedem a
+medição. A primeira confirma que o \textit{plugin} de rede em uso aplica
+\textit{NetworkPolicy}, submetendo uma política que nega todo o tráfego em um
+\textit{Namespace} de prova e exigindo que uma conexão antes aceita passe a ser
+recusada. A segunda mede o mesmo inquilino primeiro no nível \texttt{Open}, sem
+política alguma, e exige que todas as conexões sejam aceitas nessa condição.
+Falhando qualquer uma das duas, a execução é interrompida e declarada inválida,
+em vez de produzir um resultado que pareceria confirmar o isolamento. Só então o
+inquilino é alterado para \texttt{Isolated} e a medição é repetida, de modo que
+a diferença entre as duas observações isola o efeito da política.
+
+
+O cenário C6 verifica remoção em cascata, e a aceitação da requisição de
+exclusão não é suficiente, porque a remoção dos dependentes é assíncrona e
+executada por outro componente, conforme a Seção~\ref{sec:ownerreferences}. O
+registro inclui, por isso, a confirmação de que cada recurso derivado deixou de
+existir, o tempo transcorrido entre a exclusão do \texttt{Tenant} e essa
+confirmação, e as condições observadas que impedem ou retardam a conclusão. Duas
+são esperadas e precisam ser relatadas caso ocorram: o \textit{Namespace} retido
+no estado \texttt{Terminating} por \textit{finalizer} de outro componente, e a
+retenção de recursos cuja referência de propriedade tenha sido invalidada por
+violação da regra de escopo da Seção~\ref{sec:ownerreferences}.
+
+O cenário C9 utiliza dois processos do \textit{Manager} em \textit{Pods}
+distintos no mesmo nó, com eleição habilitada e a conta de serviço do projeto.
+O roteiro identifica o titular da \textit{Lease}, registra a cota inicial,
+encerra o titular e introduz um desvio na cota. Compara o titular e o contador
+de transições antes e depois, examina os registros de reconciliação de cada
+réplica e mede o intervalo entre o pedido de encerramento e a observação
+da cota corrigida. A execução usa \textit{Pods} sem reposição automática,
+para que a identidade da réplica sobrevivente seja inequívoca.
+
+O cenário C11 verifica a injeção do direcionamento, e precisa de duas partes
+porque o requisito tem dois lados. A primeira confirma que a carga submetida sem
+nenhuma referência a nós é persistida com o seletor e a tolerância do inquilino,
+e a observação é feita no objeto que o servidor de API devolve, e não na saída do
+\textit{webhook}, porque o que importa é o que foi gravado. A segunda submete
+uma carga que declara o direcionamento de outro inquilino e confirma que ela é
+aceita como está. A segunda parte não é um caso negativo acessório: é a
+evidência da afirmação da Seção~\ref{sec:nos-dedicados} de que mutação é valor
+padrão e não fronteira, e sem ela o trabalho afirmaria no capítulo de
+fundamentação algo que o capítulo de resultados não mostra.
+
+O cenário C12 verifica o estado publicado no caminho de falha, e a existência de
+uma condição no inquilino não comprova o que se pretende afirmar. Remover o
+\textit{ConfigMap} de parâmetros não altera a especificação do \texttt{Tenant},
+de modo que a geração observada permanece a mesma e uma condição favorável
+antiga continua ali, com aparência de atual. A verificação adotada registra,
+antes e depois da remoção, o estado da condição, o motivo e o instante da última
+transição, e o cenário só é aceito quando os três mudam de forma consistente. O
+retorno à condição favorável após a recriação do \textit{ConfigMap} é
+verificado do mesmo modo, e é ele que demonstra que a falha era transitória e
+que o pedido continuou sendo reenfileirado.
+
+A Tabela~\ref{tab:rastreabilidade} relaciona cada cenário aos requisitos que ele
+verifica, de modo que nenhum requisito fique sem cenário correspondente e
+nenhum cenário fique sem requisito que justifique sua execução.
+
+\begin{table}[htb]
+\caption{\label{tab:rastreabilidade}Rastreabilidade entre cenários e requisitos}
+\begin{tabular}{@{}p{1.5cm}p{5.4cm}p{6.5cm}@{}}
+\toprule
+\textbf{Cód.} & \textbf{Requisitos verificados} & \textbf{Observação} \\
+\midrule
+C1 & RF01, RF02, RF03, RF04, RF06, RF12 & Caminho principal de criação, incluindo a condição favorável publicada no inquilino \\
+C2 & RNF01 & Idempotência \\
+C3a & RF07, RNF02 & Recriação de recurso removido \\
+C3b & RF07, RNF02 & Recriação individual por tipo de recurso \\
+C3c & RF13, RNF02 & Restauração de recurso alterado \\
+C4 & RF03 & Tradução do porte em cota \\
+C5 & RF04, RF05, RN06 & Exige \textit{plugin} de rede que aplique política \\
+C6 & RF08 & Remoção em cascata \\
+C7 & RF11 & Exige provedor com substrato de nuvem \\
+C8 & RF09, RF10 & Parâmetros externos e reconciliação em massa \\
+C9 & RNF03 & Disponibilidade e eleição de líder \\
+C10 & RNF06, RNF05 & Permissões da conta de serviço e execução dentro do \textit{cluster} \\
+C11 & RF14 & Exige o \textit{webhook} registrado e o certificado emitido \\
+C12 & RF12 & Caminho de falha do estado publicado; o caminho favorável é verificado no C1 \\
+C13 & RF15 & Ciclo de vida e escala de uma aplicação \\
+\bottomrule
+\end{tabular}
+\fonte{Elaborado pelos autores.}
+\end{table}
+
+Um requisito não tem cenário funcional próprio, e isso precisa ser dito em vez
+de omitido: o RNF04, de observabilidade, é verificado por inspeção direta do
+registro estruturado e do \textit{endpoint} de métricas durante a execução dos
+demais cenários. Todos os demais requisitos funcionais e não funcionais têm ao
+menos um cenário associado na Tabela~\ref{tab:rastreabilidade}.
+
+\subsection{Comparação com o procedimento manual}
+\label{sec:comparacao-manual}
+
+Os cenários acima demonstram que o artefato funciona, e não que ele é preferível
+ao procedimento manual que substitui. Como a justificativa do trabalho se apoia
+nessa comparação, ela precisa de medida própria, ainda que simples.
+
+A medida adotada compara os dois modos de provisionar o mesmo inquilino, com a
+mesma configuração resultante, em três grandezas: a quantidade de objetos que
+alguém precisa escrever, a quantidade de linhas de manifesto correspondente, e o
+tempo entre a submissão do pedido e a existência de todos os recursos
+convergidos. No modo manual, a contagem considera os manifestos de
+\textit{Namespace}, \textit{ResourceQuota} e \textit{NetworkPolicy} escritos à
+mão; no modo com o artefato, o único manifesto do recurso \texttt{Tenant}. A
+comparação é apresentada no Capítulo 7 e tem limite reconhecido: ela mede esforço
+de especificação e tempo de convergência, não qualidade do resultado nem
+probabilidade de erro humano, cuja estimativa exigiria observar várias pessoas
+executando o procedimento.

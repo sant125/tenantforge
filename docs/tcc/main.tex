@@ -69,7 +69,7 @@
   \par
   Curso de Sistemas de Informação}
 \tipotrabalho{Trabalho de Conclusão de Curso}
-\orientador{Prof. Eduardo Marques}
+\orientador{Prof. Me. Eduardo Henrique Marques Ferreira}
 %\coorientador{PREENCHER}
 
 \preambulo{\imprimirtipotrabalho{} apresentado ao curso de Sistemas de
@@ -185,9 +185,10 @@ consolidar cargas de múltiplos clientes ou equipes em \textit{clusters}
 compartilhados, modelo conhecido como \textit{soft multi-tenancy}. Nesse
 arranjo, provisionar um inquilino significa compor manualmente um conjunto de
 primitivos de baixo nível, entre eles \textit{Namespace}, \textit{ResourceQuota},
-\textit{LimitRange}, \textit{NetworkPolicy} e RBAC. A tarefa é repetitiva, está
-sujeita a erro humano e produz desvios de configuração que costumam ser
-percebidos apenas depois de causarem incidente. Este trabalho propõe e
+\textit{LimitRange}, \textit{NetworkPolicy} e RBAC. A tarefa é repetitiva,
+depende de conhecimento operacional não formalizado e produz desvios de
+configuração que, na ausência de um componente encarregado de compará-los ao
+estado pretendido, podem persistir sem ser detectados. Este trabalho propõe e
 implementa o TenantForge, um \textit{operator} Kubernetes que torna o inquilino
 um recurso de primeira classe da API do \textit{cluster}, por meio de uma
 \textit{Custom Resource Definition} cujos campos expressam intenção de negócio
@@ -196,13 +197,22 @@ com o arcabouço Kubebuilder traduz essa intenção nos primitivos correspondent
 e os mantém convergentes de forma contínua, apoiado no modelo de reconciliação
 \textit{level-triggered} e no mecanismo de \textit{ownerReferences} do
 Kubernetes. A pesquisa é de natureza aplicada e segue o método \textit{Design
-Science Research}, no qual o artefato construído é também o instrumento de
-avaliação. A validação ocorreu em \textit{cluster} local provisionado com
-\textit{kind}, com cenários de criação, alteração e remoção deliberada de
-recursos derivados. Os resultados até aqui indicam que a especificação
-declarativa de um inquilino é suficiente para gerar e manter convergentes os
-primitivos de isolamento correspondentes, sem intervenção manual após a
-declaração inicial.
+Science Research}, combinando as diretrizes de rigor e relevância de Hevner e
+outros com o processo em seis atividades de Peffers e outros. A avaliação é
+funcional e baseada em cenários com critério de aceite definido previamente,
+que cobrem criação, alteração de especificação, remoção e alteração deliberadas
+de recursos derivados, mudança de parâmetros externos, transferência de
+liderança entre réplicas e execução com as permissões previstas para a conta de
+serviço. Onze dos treze cenários foram concluídos em \textit{cluster} local
+provisionado com \textit{kind}. O artefato restaurou recursos removidos e
+configurações alteradas. Após o encerramento da réplica líder, a sucessora
+restabeleceu a cota do inquilino em aproximadamente 20 segundos. A avaliação
+revelou três defeitos no artefato que haviam passado pela inspeção dos
+objetos. O recurso adicional \texttt{TenantWorkload} permite declarar uma
+aplicação no ambiente do inquilino. Testes de integração verificaram a
+correção das réplicas por eventos do \textit{Deployment}. Permanecem
+pendentes o ensaio completo com execução dos contêineres e o provisionamento
+real de nós dedicados previsto para Amazon EKS.
 
 \textbf{Palavras-chave}: Kubernetes. \textit{Operator}.
 \textit{Multi-tenancy}. Infraestrutura declarativa. Engenharia de plataforma.
@@ -215,22 +225,32 @@ declaração inicial.
    shared clusters, a model known as soft multi-tenancy. In this arrangement,
    provisioning a tenant means manually composing a set of low-level primitives,
    among them Namespace, ResourceQuota, LimitRange, NetworkPolicy and RBAC. The
-   task is repetitive, prone to human error and produces configuration drift
-   that is usually noticed only after it has caused an incident. This work
-   proposes and implements TenantForge, a Kubernetes operator that turns the
-   tenant into a first-class resource of the cluster API through a Custom
-   Resource Definition whose fields express business intent rather than
-   infrastructure configuration. A controller written in Go with the Kubebuilder
-   framework translates that intent into the corresponding primitives and keeps
-   them continuously converged, relying on the level-triggered reconciliation
-   model and on the Kubernetes ownerReferences mechanism. The research is
-   applied in nature and follows the Design Science Research method, in which
-   the artifact built is also the instrument of evaluation. Validation was
-   carried out on a local cluster provisioned with kind, covering creation,
-   update and deliberate removal of derived resources. Results so far indicate
-   that the declarative specification of a tenant is sufficient to generate and
-   keep converged the corresponding isolation primitives, with no manual
-   intervention after the initial declaration.
+   task is repetitive, relies on operational knowledge that is not formally
+   documented, and produces configuration drift that, in the absence of a
+   component in charge of comparing it against the intended state, may persist
+   undetected. This work proposes and implements TenantForge, a Kubernetes
+   operator that turns the tenant into a first-class resource of the cluster API
+   through a Custom Resource Definition whose fields express business intent
+   rather than infrastructure configuration. A controller written in Go with the
+   Kubebuilder framework translates that intent into the corresponding
+   primitives and keeps them continuously converged, relying on the
+   level-triggered reconciliation model and on the Kubernetes ownerReferences
+   mechanism. The research is applied in nature and follows the Design Science
+   Research method, combining the rigour and relevance guidelines of Hevner et
+   al. with the six-activity process of Peffers et al. Evaluation is functional
+   and scenario-based, with acceptance criteria defined in advance, covering
+   creation, specification change, deliberate removal and modification of
+   derived resources, change of external parameters, leadership transfer between
+   replicas, and execution under the service account permissions the project
+   generates. Eleven of the thirteen scenarios were completed on a local kind cluster.
+   The operator recreated deleted resources and corrected configuration
+   drift. After the leader was terminated, the surviving replica restored
+   the tenant quota in approximately 20 seconds. The evaluation exposed three
+   defects that had escaped inspection of the stored objects. TenantWorkload
+   lets teams declare an application in their tenant namespace. Integration
+   tests verified replica correction after a Deployment change. The full
+   application rollout and dedicated node provisioning on Amazon EKS remain
+   to be validated.
 
    \vspace{\onelineskip}
    \noindent
@@ -251,18 +271,13 @@ declaração inicial.
 % --- Lista de siglas (ABNT NBR 14724) ---
 \begin{siglas}
   \item[API] \textit{Application Programming Interface}
-  \item[CNCF] \textit{Cloud Native Computing Foundation}
-  \item[CR] \textit{Custom Resource}
   \item[CRD] \textit{Custom Resource Definition}
+  \item[CSI] \textit{Container Storage Interface}
   \item[DNS] \textit{Domain Name System}
-  \item[DSR] \textit{Design Science Research}
-  \item[GC] \textit{Garbage Collector}
-  \item[GVK] \textit{Group, Version, Kind}
+  \item[EKS] \textit{Elastic Kubernetes Service}
   \item[HNC] \textit{Hierarchical Namespace Controller}
-  \item[OPA] \textit{Open Policy Agent}
   \item[RBAC] \textit{Role-Based Access Control}
   \item[SIG] \textit{Special Interest Group}
-  \item[TLS] \textit{Transport Layer Security}
   \item[YAML] \textit{YAML Ain't Markup Language}
 \end{siglas}
 

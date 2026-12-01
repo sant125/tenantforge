@@ -17,7 +17,7 @@ gerar() {
     { print }
   ' main.tex > "${saida}.tex"
 
-  latexmk -pdf -interaction=nonstopmode "${saida}.tex" >/dev/null 2>&1 || true
+  latexmk -pdf -halt-on-error -interaction=nonstopmode "${saida}.tex" >/dev/null
   rm -f "${saida}.tex"
 
   if [[ -f "${saida}.pdf" ]]; then
@@ -35,6 +35,10 @@ gerar entrega1-tcc-santiago 01-introducao 02-fundamentacao
 gerar entrega2-tcc-santiago 01-introducao 02-fundamentacao 03-metodologia \
                             04-requisitos 05-modelagem
 
-# Documento completo, com os capítulos ainda em esqueleto.
-latexmk -pdf -interaction=nonstopmode main.tex >/dev/null 2>&1 || true
+# 3a entrega: documento completo.
+gerar entrega3-tcc-santiago 01-introducao 02-fundamentacao 03-metodologia \
+                            04-requisitos 05-modelagem 06-desenvolvimento \
+                            07-resultados 08-conclusao
+
+latexmk -pdf -halt-on-error -interaction=nonstopmode main.tex >/dev/null
 echo "main.pdf: $(pdfinfo main.pdf | awk '/^Pages/{print $2}') páginas"

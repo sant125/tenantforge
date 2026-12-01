@@ -26,18 +26,28 @@ O plano de controle concentra as decisões do \textit{cluster}. O
 \textit{API Server} é o único componente que lê e escreve no \textit{etcd}, e
 toda interação passa por ele, seja de um usuário com \texttt{kubectl}, de um
 componente interno ou de um \textit{controller} customizado. Essa centralização
-é o que torna possível estender a plataforma sem modificá-la: quem fala com o
-\textit{API Server} tem o mesmo poder de qualquer componente nativo
-\cite{luksa2018}.
+é o que torna possível estender a plataforma sem modificá-la: um
+\textit{controller} customizado dispõe do mesmo conjunto de operações que um
+componente nativo, porque ambos usam a mesma interface. O que cada um consegue
+efetivamente executar depende das permissões concedidas à identidade com que se
+autentica, avaliadas pelo RBAC a cada requisição \cite{luksa2018}. Equivalência
+de interface, portanto, e não equivalência de privilégio.
 
 O \textit{scheduler} atribui cargas pendentes a nós elegíveis. O
 \textit{kube-controller-manager} hospeda os \textit{controllers} nativos, cada
 um responsável por um tipo de objeto. O \textit{kubelet}, em cada nó, executa o
 que lhe foi atribuído e reporta o estado observado de volta ao
-\textit{API Server}. Nenhum desses componentes conversa diretamente com os
-outros, e essa ausência de comunicação direta é deliberada: o estado
-compartilhado fica no \textit{API Server}, e a coordenação acontece por
-observação desse estado \cite{burns2022}.
+\textit{API Server}. A coordenação entre esses componentes não
+depende de comunicação direta entre eles: o estado compartilhado fica no
+\textit{API Server}, e cada um decide o que fazer a partir da observação desse
+estado \cite{burns2022}. A formulação precisa ser delimitada, porque existem
+caminhos diretos previstos na arquitetura. O \textit{kubelet} conversa com o
+runtime de contêineres do nó por uma interface própria, e o
+\textit{API Server} abre conexão direta com o \textit{kubelet} para atender
+requisições de \textit{logs}, execução de comando e redirecionamento de porta.
+O que a arquitetura evita não é toda comunicação direta, e sim que a decisão de
+um componente dependa de consultar outro sobre qual é o estado do
+\textit{cluster}.
 
 \section{O modelo declarativo e a reconciliação}
 \label{sec:reconciliacao}
@@ -82,18 +92,33 @@ entre um recurso customizado e um recurso nativo.
 
 Em projetos construídos com Kubebuilder, esse esquema não é escrito à mão. Ele é
 derivado de marcadores, que são comentários estruturados sobre os campos da
-estrutura Go. O marcador \texttt{+kubebuilder:validation:Enum} gera a restrição
-de valores aceitos, \texttt{+kubebuilder:resource:scope=Cluster} define o escopo
-do recurso e \texttt{+kubebuilder:subresource:status} expõe um \textit{endpoint}
-separado para o estado observado. A separação entre especificação e estado
+estrutura Go. Três deles bastam para ilustrar o mecanismo:
+
+\begin{alineas}
+  \item \texttt{+kubebuilder:validation:Enum} gera a restrição de valores
+    aceitos para o campo;
+  \item \texttt{+kubebuilder:resource:scope=Cluster} define o escopo do
+    recurso; e
+  \item \texttt{+kubebuilder:subresource:status} expõe um \textit{endpoint}
+    separado para o estado observado.
+\end{alineas}
+
+\noindent A separação entre especificação e estado
 importa por dois motivos: permite conceder permissões distintas para editar um e
 outro, e evita que a escrita do estado pelo \textit{controller} sobrescreva uma
 alteração de especificação feita pelo usuário no mesmo instante.
 
 O \textit{Scheme} é o componente que associa cada tipo Go ao seu identificador
-de grupo, versão e espécie. Existe um único \textit{Scheme} por processo, criado
-no início da execução, e vários pacotes contribuem entradas para essa mesma
-tabela. É importante não confundi-lo com o registro interno do
+de grupo, versão e espécie. Nada na biblioteca obriga a existir um só por
+processo, e o próprio \textit{controller-runtime} mantém um \textit{Scheme}
+padrão distinto daquele que a aplicação monta. O TenantForge adota a
+configuração usual dos projetos gerados com Kubebuilder: um único
+\textit{Scheme}, construído no início da execução e entregue ao
+\textit{Manager}, que o repassa ao \textit{cache} e aos clientes. Vários
+pacotes contribuem entradas para essa mesma tabela, entre eles o dos tipos
+nativos, o da API customizada deste trabalho e o do Karpenter. A consequência
+prática dessa configuração é que um tipo ausente da tabela não pode ser lido nem
+escrito pelo laço, e a falha aparece em tempo de execução, não de compilação. É importante não confundi-lo com o registro interno do
 \textit{API Server}, que vive em outro processo e nunca é acessado diretamente.
 Os dois lados se entendem porque foram configurados separadamente para respeitar
 o mesmo contrato, que é o esquema declarado na \textit{CRD} instalada no
@@ -107,7 +132,7 @@ responsabilidades bem separadas, descritas na Tabela~\ref{tab:pilha}.
 
 \begin{table}[htb]
 \caption{\label{tab:pilha}Pilha de bibliotecas usada na construção do artefato}
-\begin{tabular}{@{}p{4.1cm}p{9.5cm}@{}}
+\begin{tabular}{@{}p{4.6cm}p{9.0cm}@{}}
 \toprule
 \textbf{Camada} & \textbf{Responsabilidade} \\
 \midrule
@@ -118,7 +143,7 @@ responsabilidades bem separadas, descritas na Tabela~\ref{tab:pilha}.
 \texttt{kubebuilder} & Ferramenta de linha de comando. Gera arquivos e executa a geração de código a partir dos marcadores. Não participa da execução. \\
 \bottomrule
 \end{tabular}
-\fonte{Elaborado pelo autor, com base em \citeonline{hausenblas2019} e em \citeonline{kubebuilder}.}
+\fonte{Elaborado pelos autores, com base em \citeonline{hausenblas2019} e em \citeonline{kubebuilder}.}
 \end{table}
 
 A separação entre as três abstrações do \textit{controller-runtime} é o ponto
@@ -130,13 +155,19 @@ fila e decide quando repetir uma reconciliação que falhou. O \textit{Reconcile
 contém apenas a regra de negócio, recebe uma identidade e devolve um resultado,
 sem saber que existe fila, observação ou nova tentativa.
 
-O \textit{cache} merece nota sobre concorrência. O armazenamento interno do
-\textit{informer} protege sua estrutura com exclusão mútua de leitura e escrita,
-mas o bloqueio é curto e cobre apenas a manipulação do mapa interno. O conteúdo
-é protegido de outra forma: a leitura devolve uma cópia profunda do objeto, que
-passa a ser privada de quem pediu. Manter o bloqueio durante toda a
-reconciliação travaria o \textit{cache} inteiro enquanto houvesse espera por
-rede, então a plataforma troca uso de processador e memória por uma superfície
+O \textit{cache} merece nota sobre concorrência, e a nota precisa dizer em que
+camada cada coisa acontece. O armazenamento interno do \textit{informer}, que é
+um mapa indexado mantido pelo \texttt{client-go}, protege a própria estrutura
+com exclusão mútua de leitura e escrita, mas o bloqueio é curto e cobre apenas a
+manipulação desse mapa. O conteúdo é protegido em outra camada: o cliente que o
+\textit{controller-runtime} entrega ao \textit{Reconciler} lê do \textit{cache}
+e devolve uma cópia profunda do objeto em cada leitura, de modo que o valor
+recebido passa a ser privado de quem pediu. A condição importa porque o
+comportamento é configurável. A biblioteca permite desabilitar essa cópia por
+tipo, e nesse caso a leitura devolve um ponteiro para o objeto armazenado,
+situação em que alterá-lo corromperia o estado observado por todos os laços do
+processo. Com a cópia ativa, que é o padrão e a configuração adotada neste
+trabalho, a plataforma troca uso de processador e memória por uma superfície
 muito menor de erro de concorrência. É também por isso que todo tipo registrado
 precisa saber copiar a si mesmo, função gerada automaticamente a partir dos
 marcadores.
@@ -148,11 +179,23 @@ Quando um \textit{controller} cria um objeto derivado, ele registra nos
 metadados desse objeto uma referência ao objeto que o originou. Essa referência
 tem dois efeitos que costumam ser confundidos e que convém separar.
 
-O primeiro é a remoção em cascata. O coletor de lixo do Kubernetes observa essas
-referências e remove o objeto derivado quando o proprietário deixa de existir.
-Esse mecanismo opera no \textit{API Server}, de forma independente do
-\textit{controller}: mesmo com o \textit{operator} desligado, apagar o
-proprietário remove os derivados.
+O primeiro é a remoção em cascata, e convém situar corretamente onde ela
+acontece. O \textit{API Server} persiste a referência de propriedade como parte
+dos metadados do objeto e, no momento da exclusão, aplica a política de
+propagação pedida, inserindo ou removendo os \textit{finalizers}
+correspondentes. Quem percorre essas referências é outro componente, o
+\textit{controller} de coleta de lixo hospedado no
+\textit{kube-controller-manager}, que monta um grafo de propriedade a partir da
+observação dos objetos do \textit{cluster} e emite a exclusão dos dependentes
+quando o proprietário deixa de existir.
+
+A distinção importa porque delimita a condição em que a cascata funciona. Ela
+não depende do TenantForge, e apagar um \texttt{Tenant} remove os recursos
+derivados mesmo com o \textit{operator} desligado, porque o componente
+responsável faz parte do plano de controle e não do artefato. Ela depende, em
+contrapartida, de o \textit{kube-controller-manager} estar em execução e de a
+referência de propriedade ser válida, o que inclui a regra de escopo descrita
+adiante.
 
 O segundo é o roteamento de eventos, declarado no registro do
 \textit{Controller}. Declarar que um \textit{controller} observa os objetos
@@ -174,16 +217,24 @@ independentes.
 \label{sec:multitenancy}
 
 A documentação da plataforma trata \textit{multi-tenancy} como um espectro, e
-não como um recurso que se liga ou desliga \cite{k8sdocs-multitenancy}. Convém,
-porém, enunciar o critério que define a posição nesse espectro, porque ele não é
-a quantidade de recursos dedicados a cada inquilino. O critério é onde está a
-fronteira de autorização e qual modelo de ameaça ela precisa suportar. No modelo
-\textit{soft}, a fronteira é avaliada dentro de um plano de controle
-compartilhado, a partir de objetos de política, e os inquilinos pertencem a um
-mesmo domínio administrativo, sendo presumidos não hostis. No modelo
-\textit{hard}, a fronteira é estrutural e o inquilino é presumido potencialmente
-hostil. Os testes de conformidade mantidos pelo SIG Multi-Tenancy organizam-se
-justamente em torno dessa presunção \cite{k8s-mtb}.
+não como um recurso que se liga ou desliga \cite{k8sdocs-multitenancy}. Não
+existe, em consequência, definição normativa única de \textit{soft} e
+\textit{hard multi-tenancy}. Os dois termos nomeiam categorias construídas a
+partir do modelo de ameaça assumido e das garantias que o arranjo oferece, e a
+linha entre elas é traçada em pontos diferentes por autores diferentes.
+
+Para que a discussão deste trabalho seja verificável, adota-se o modelo de
+ameaça como eixo de leitura dessas categorias. No modelo \textit{soft}, os
+inquilinos pertencem a um mesmo domínio administrativo e são presumidos não
+hostis, e a separação entre eles é descrita em objetos de política avaliados por
+componentes compartilhados. No modelo \textit{hard}, o inquilino é presumido
+potencialmente hostil, e a separação se apoia em limites que não dependem da
+correção dessas políticas. Os testes de conformidade mantidos pelo SIG
+Multi-Tenancy organizam-se em torno dessa mesma presunção \cite{k8s-mtb}, o que
+torna o eixo adotado compatível com o vocabulário da comunidade. A quantidade de
+recursos dedicados a cada inquilino é consequência das garantias pretendidas, e
+não critério de classificação por si, ponto desenvolvido na
+Seção~\ref{sec:nos-dedicados}.
 
 \subsection{Soft multi-tenancy}
 \label{sec:soft}
@@ -296,12 +347,41 @@ correspondem à identidade do \textit{Namespace} de origem, rejeitando as
 forjadas.
 
 A conclusão que orienta este trabalho é que dedicar nós e volumes reduz o raio
-de alcance de uma falha e elimina a interferência de desempenho no nível do nó,
-o que é ganho concreto, mas não altera quem decide o que cada inquilino pode
-fazer. Por isso o artefato permanece classificado como \textit{soft
-multi-tenancy}, no arranjo que a documentação oficial descreve como múltiplas
-equipes de uma mesma organização, e não múltiplos clientes mutuamente
+de alcance de uma falha e reduz a interferência de desempenho entre cargas de
+inquilinos distintos nos nós dedicados, já que elas deixam de disputar
+processador, memória e banda de disco da mesma máquina. O ganho é concreto e
+circunscrito a essa camada: não se estende aos componentes compartilhados
+relacionados acima, nem às filas do servidor de API, e não altera quem decide o
+que cada inquilino pode fazer. Por isso o artefato permanece classificado como
+\textit{soft multi-tenancy}, no arranjo que a documentação oficial descreve como
+múltiplas equipes de uma mesma organização, e não múltiplos clientes mutuamente
 desconfiados \cite{k8sdocs-multitenancy}.
+
+A Tabela~\ref{tab:garantias} fecha a seção separando o que o artefato entrega do
+que depende de configuração externa ao laço de reconciliação. A separação
+importa porque várias das garantias anunciadas são produzidas em conjunto: o
+artefato emite o objeto que descreve a política, e outro componente a aplica.
+
+\begin{table}[htb]
+\caption{\label{tab:garantias}Garantias de isolamento e de quem elas dependem}
+\begin{tabular}{@{}p{4.0cm}p{4.0cm}p{5.2cm}@{}}
+\toprule
+\textbf{Garantia} & \textbf{Mecanismo} & \textbf{De quem depende} \\
+\midrule
+Escopo de nomes separado por inquilino & \textit{Namespace} & Artefato \\
+Teto agregado de CPU e memória & \textit{ResourceQuota} do porte declarado & Artefato \\
+Restrição de tráfego de entrada e saída & \textit{NetworkPolicy} restritiva & Artefato emite o objeto; a aplicação depende de o \textit{plugin} de rede implementar \textit{NetworkPolicy} \\
+Remoção dos recursos derivados junto do inquilino & \textit{ownerReferences} & Artefato registra a referência; a exclusão é executada pelo \textit{kube-controller-manager} \\
+Capacidade computacional dedicada & \textit{NodePool} com marcação e rótulo do inquilino & Artefato emite o objeto; depende do Karpenter instalado e de \textit{NodeClass} do provedor \\
+Direcionamento das cargas aos nós do inquilino & Seletor e tolerância injetados na admissão & Artefato, por \textit{webhook} de mutação; é valor padrão, e uma carga que declare o próprio direcionamento passa como está \\
+Recusa de carga que declare tolerância de outro inquilino & Validação de admissão & Fora do escopo \\
+Limite de quem pode agir dentro do \textit{Namespace} & RBAC & Externo, conforme a Seção~\ref{sec:rbac-fora} \\
+Repartição da concorrência no servidor de API & \textit{API Priority and Fairness} & Externo, não emitido pelo artefato \\
+Isolamento no nível do núcleo entre contêineres & Runtime com fronteira própria & Fora do escopo \\
+\bottomrule
+\end{tabular}
+\fonte{Elaborado pelos autores.}
+\end{table}
 
 % A política de falha do webhook (Fail ou Ignore) é decisão de projeto com
 % consequência operacional direta: Fail bloqueia a criação de Pods quando o
@@ -314,13 +394,39 @@ desconfiados \cite{k8sdocs-multitenancy}.
 Vários projetos atacam o mesmo problema por caminhos diferentes, e o
 posicionamento deste trabalho depende de reconhecê-los com precisão.
 
-O Capsule \cite{capsule} é o correlato mais próximo. Ele também define um
-recurso chamado \textit{Tenant} e também gera cotas, políticas de rede e
-vínculos de RBAC a partir dele. A diferença está no ponto de partida: o Capsule
-associa \textit{Namespaces} existentes a um proprietário e expõe a configuração
-desses primitivos para quem já sabe quais valores quer, enquanto o artefato
-deste trabalho provisiona o ambiente a partir de uma declaração que não menciona
-primitivo nenhum.
+O Capsule \cite{capsule} é o correlato mais próximo e o mais maduro. Ele também
+define um recurso chamado \textit{Tenant} e a partir dele gera cotas, limites
+por objeto, políticas de rede, metadados e vínculos de RBAC. Seu modelo não se
+restringe a associar \textit{Namespaces} que já existem: o recurso declara
+proprietários do inquilino, e esses proprietários podem criar os próprios
+\textit{Namespaces}, cuja quantidade e configuração o projeto limita e
+complementa por admissão. Em alcance funcional, portanto, o Capsule faz mais do
+que o artefato deste trabalho.
+
+A diferença defensável está no recorte da abstração, e não em quantidade de
+recursos cobertos. Ela se enuncia com precisão a partir do problema da
+Seção~\ref{sec:problema}: os dois projetos reduzem coisas diferentes.
+
+A especificação do \textit{Tenant} do Capsule é parametrizada pelos próprios
+primitivos. Quem a preenche declara as cotas que quer, os seletores das
+políticas de rede e os papéis a vincular, o que pressupõe saber quais valores
+pedir e como eles interagem. O projeto reduz, portanto, o \textbf{trabalho} de
+compor: a composição continua sendo decidida a cada inquilino, por alguém que
+precisa conhecê-la, mas deixa de ser executada à mão.
+
+A especificação proposta aqui expressa porte de serviço e nível de isolamento em
+termos de negócio. A tradução desses termos em valores concretos de
+\textit{ResourceQuota} e \textit{NetworkPolicy} fica no \textit{controller} e no
+\textit{ConfigMap} mantido por quem administra a plataforma, fora do manifesto
+do solicitante. O que se reduz aqui é o \textbf{conhecimento exigido} de quem
+solicita o ambiente, ao custo de admitir apenas as combinações previstas.
+
+São escolhas de projeto com contrapartidas opostas, e nenhuma domina a outra. O
+Capsule oferece flexibilidade por inquilino e cobre mais primitivos; o artefato
+deste trabalho oferece uniformidade e um vocabulário menor. A distinção importa
+porque corresponde a públicos distintos: um recorte serve a quem sabe o que
+pedir, o outro a quem precisa de um ambiente sem precisar saber como ele é
+construído.
 
 O Hierarchical Namespace Controller \cite{hnc}, mantido pelo SIG Multi-Tenancy,
 resolvia um recorte menor, estabelecendo hierarquia entre \textit{Namespaces} e
@@ -334,13 +440,23 @@ controle completo por inquilino dentro de um \textit{Namespace} do
 custo de operar vários planos de controle.
 
 O Crossplane \cite{crossplane} merece distinção à parte porque resolve a
-generalização do problema em vez do problema. Suas \textit{Composite Resource
-Definitions} permitem declarar uma abstração que agrupa vários recursos
-subjacentes por configuração, sem escrever um \textit{controller}. É o caminho
-natural quando a composição é estável e pode ser descrita como modelo. A
-contrapartida é que lógica condicional, validação de domínio e decisões que
-dependem do estado observado ficam limitadas ao que o motor de composição
-expressa.
+generalização do problema em vez do problema. A comparação feita aqui se
+restringe a dois de seus mecanismos: as \textit{Composite Resource Definitions},
+que registram na API um tipo de recurso de alto nível, e as
+\textit{Compositions} declaradas por transformação de campos, que descrevem
+quais recursos subjacentes esse tipo produz e como seus valores são derivados.
+Delimitados assim, eles permitem declarar uma abstração que agrupa vários
+recursos sem escrever um \textit{controller}, e são o caminho natural quando a
+composição é estável e pode ser descrita como modelo. A contrapartida é que
+lógica condicional, validação de domínio e decisões que dependem do estado
+observado ficam limitadas ao que a transformação de campos expressa.
+
+A delimitação é necessária porque o projeto oferece ainda um terceiro mecanismo,
+as funções de composição, que executam código fornecido pelo autor da abstração
+para montar o conjunto de recursos. Com elas, a distinção acima se estreita, e o
+que resta é uma escolha sobre onde a lógica mora e como ela é empacotada,
+distribuída e testada, não sobre o que é possível expressar. Avaliar essa
+terceira via não integra o recorte deste trabalho.
 
 Convém separar desse conjunto o AWS Controllers for Kubernetes \cite{ack}, que
 expõe serviços da AWS como recursos da API do Kubernetes. Embora também seja um
@@ -351,20 +467,38 @@ abstração de inquilino nem composição de primitivos de isolamento, e por iss
 entra neste trabalho como exemplo do alcance do padrão \textit{operator} em
 outro domínio, não como solução concorrente.
 
-Convém registrar, por fim, a alternativa de resolver o problema sem
-\textit{controller} algum, por geração de manifestos. \citeonline{daneshvaran2026}
-descrevem uma arquitetura de isolamento em EKS na qual cada \textit{Namespace} de
-inquilino é provisionado por um \textit{ApplicationSet} do Argo CD: incluir um
-inquilino significa acrescentar uma entrada a um arquivo versionado em Git, e o
-modelo gera o \textit{Namespace}, as políticas de rede, os vínculos de RBAC e as
-cotas. A abordagem é legítima e dispensa escrever código. A diferença em relação
-a um \textit{operator} está em dois pontos. O primeiro é a natureza da
+Convém registrar, por fim, a alternativa de resolver o problema sem escrever um
+\textit{controller}, por geração de manifestos a partir de um repositório.
+\citeonline{daneshvaran2026} descrevem uma arquitetura de isolamento em EKS na
+qual cada \textit{Namespace} de inquilino é provisionado por um
+\textit{ApplicationSet} do Argo CD: incluir um inquilino significa acrescentar
+uma entrada a um arquivo versionado em Git, e o modelo gera o
+\textit{Namespace}, as políticas de rede, os vínculos de RBAC e as cotas.
+
+A comparação exige separar três responsabilidades que a expressão
+``ApplicationSet'' costuma reunir. A primeira é a geração de manifestos: o
+\textit{ApplicationSet} expande uma lista de entradas em objetos
+\textit{Application}, a partir de um modelo com substituição de campos. A
+segunda é a sincronização: o Argo CD compara o estado declarado no repositório
+com o estado do \textit{cluster} e aplica a diferença. A terceira é a correção
+de desvios, que a ferramenta oferece de forma explícita por meio da
+sincronização automática com autocorreção e remoção de objetos excedentes. É
+importante não atribuir ao conjunto uma limitação que pertence apenas à primeira
+dessas responsabilidades: a abordagem corrige desvio, e corrigi-lo não é
+diferencial do artefato deste trabalho frente a ela.
+
+As duas diferenças que permanecem são de outra ordem. A primeira é a natureza da
 abstração: o inquilino existe como entrada em um arquivo de repositório, e não
-como objeto da API do \textit{cluster}, de modo que não há esquema validado pelo
-servidor de API, nem campo de estado, nem possibilidade de delegar a criação do
-inquilino por RBAC. O segundo é o alcance da lógica: um modelo preenche campos,
-enquanto um laço de reconciliação pode decidir a partir do estado observado, o
-que importa quando a composição deixa de ser uniforme entre inquilinos.
+como objeto da API do \textit{cluster}. Em consequência, não há esquema validado
+pelo servidor de API no momento da escrita, não há subrecurso de estado
+consultável por quem pediu o ambiente, e a criação de um inquilino não pode ser
+delegada por RBAC, porque passa a ser uma permissão de escrita no repositório e
+não uma permissão sobre um recurso. A segunda é o alcance da lógica, e afeta
+somente a geração: um modelo preenche campos, enquanto um laço de reconciliação
+pode decidir a partir do estado observado no \textit{cluster}, o que importa
+quando a composição deixa de ser uniforme entre inquilinos. As duas abordagens
+são, aliás, combináveis: nada impede versionar objetos \texttt{Tenant} em Git e
+deixar o Argo CD aplicá-los.
 
 \begin{table}[htb]
 \caption{\label{tab:correlatos}Comparação com projetos relacionados}
@@ -372,16 +506,16 @@ que importa quando a composição deixa de ser uniforme entre inquilinos.
 \toprule
 \textbf{Projeto} & \textbf{Abordagem} & \textbf{Isolamento} & \textbf{Relação com o inquilino} \\
 \midrule
-Capsule & \textit{Controller} com recurso \textit{Tenant} e políticas configuráveis & \textit{Soft} & Associa \textit{Namespaces} existentes \\
+Capsule & \textit{Controller} com recurso \textit{Tenant} parametrizado pelos próprios primitivos & \textit{Soft} & Declara proprietários, que criam \textit{Namespaces} sob limites do inquilino \\
 HNC & Hierarquia e propagação entre \textit{Namespaces}. Projeto arquivado & \textit{Soft} & Não modela inquilino \\
 vcluster & Plano de controle por inquilino & Próximo de \textit{hard} & Um \textit{cluster} virtual por inquilino \\
-Crossplane & Composição declarativa de recursos & Não se aplica & Depende da composição modelada \\
+Crossplane & Composição declarativa por transformação de campos, com funções de composição como extensão & Não se aplica & Depende da composição modelada \\
 ACK & Tradução de APIs da AWS para a API do \textit{cluster} & Não se aplica & Não modela inquilino \\
-ApplicationSet & Geração de manifestos a partir de entrada em Git & \textit{Soft} & Inquilino é entrada de lista, não objeto da API \\
+Argo CD com \textit{ApplicationSet} & Geração de manifestos a partir de entrada em Git, com sincronização e autocorreção de desvio & \textit{Soft} & Inquilino é entrada de lista, não objeto da API \\
 TenantForge & \textit{Controller} com recurso \textit{Tenant} orientado a porte de serviço & \textit{Soft}, com nós dedicados opcionais & Provisiona o ambiente a partir da declaração \\
 \bottomrule
 \end{tabular}
-\fonte{Elaborado pelo autor.}
+\fonte{Elaborado pelos autores.}
 \end{table}
 
 % A banca vai cobrar o Capsule. A diferenciação defensável é a do parágrafo
@@ -391,13 +525,26 @@ TenantForge & \textit{Controller} com recurso \textit{Tenant} orientado a porte 
 \section{Justificativa técnica das escolhas}
 \label{sec:justificativa-tecnica}
 
-A linguagem Go não foi escolhida por preferência. Toda a maquinaria descrita na
-Seção~\ref{sec:kubebuilder} é escrita em Go, e é nela que existem o
-\textit{cache} sincronizado, a fila de trabalho com limitação de taxa, a eleição
-de líder e a geração de código a partir de marcadores. Construir o artefato em
-outra linguagem implicaria reimplementar esses componentes ou conversar com o
-\textit{API Server} por HTTP sem nenhum deles, o que deslocaria o esforço da
-regra de negócio para a infraestrutura de observação.
+A escolha de Go não decorre de ausência de alternativa. Existem arcabouços de
+\textit{operator} em outras linguagens, com \textit{cache}, fila de trabalho e
+tratamento de eventos próprios, entre eles os mantidos para Python, Java e
+.NET, e há \textit{operators} em produção construídos sobre eles. A
+justificativa é de adequação, e tem três partes.
+
+A primeira é a integração com a pilha descrita na
+Seção~\ref{sec:kubebuilder}. O \textit{controller-runtime} e o Kubebuilder são
+mantidos pelo próprio projeto Kubernetes, e é sobre eles que a documentação
+oficial do padrão \textit{operator} se apoia. A segunda é o reaproveitamento das
+bibliotecas de tipos: os objetos que o laço escreve, como
+\textit{Namespace}, \textit{ResourceQuota} e \textit{NetworkPolicy}, já existem
+como estruturas Go em \texttt{k8s.io/api}, com validação e serialização
+consistentes com o servidor de API, o que dispensa descrever esses objetos
+novamente. A terceira é a geração de código a partir de marcadores, que produz o
+esquema OpenAPI da \textit{CRD}, as funções de cópia profunda e as regras de
+RBAC a partir das mesmas estruturas, mantendo manifesto e código em
+correspondência verificável. Em um trabalho cujo objeto de estudo é a mecânica
+interna da plataforma, usar a mesma pilha que a plataforma usa reduz a distância
+entre o que o texto descreve e o que o artefato executa.
 
 Entre os arcabouços disponíveis, o Kubebuilder e o Operator SDK compartilham a
 mesma base de execução, o \textit{controller-runtime}. O segundo acrescenta
@@ -407,12 +554,21 @@ artefato por manifestos e não depende desse ciclo de vida, o Kubebuilder entreg
 o necessário com menos superfície.
 
 A alternativa de resolver o problema sem um \textit{controller} também foi
-considerada. Um gráfico Helm ou um conjunto de manifestos parametrizados produz
-os mesmos objetos na primeira aplicação, mas age apenas quando alguém o executa.
-Nada reage à remoção manual de um recurso derivado, e o desvio permanece até a
-próxima execução deliberada. A diferença, portanto, não é a capacidade de gerar
-objetos, e sim quem é o responsável por mantê-los convergentes ao longo do
-tempo.
+considerada, e precisa ser enunciada com o seu contexto de execução. Tomado
+isoladamente, isto é, invocado por alguém na linha de comando ou por um passo de
+integração contínua, um gráfico Helm ou um conjunto de manifestos parametrizados
+produz os mesmos objetos na primeira aplicação, mas age somente quando é
+executado: nada reage à remoção manual de um recurso derivado, e o desvio
+permanece até a próxima execução deliberada.
+
+O comportamento é diferente quando a mesma ferramenta é operada por uma solução
+de reconciliação contínua, caso do Argo CD e do Flux discutidos na
+Seção~\ref{sec:correlatos}. Nesse arranjo existe um laço comparando o
+repositório com o \textit{cluster}, e o desvio é corrigido sem intervenção. A
+diferença que resta, portanto, não é a capacidade de gerar objetos nem a de
+mantê-los convergentes, e sim onde fica a lógica que decide quais objetos existem
+e com quais valores, e se o inquilino é um recurso da API com esquema e estado
+próprios ou um conjunto de arquivos parametrizados.
 
 % Falta aqui, se a banca do curso costuma cobrar: uma linha sobre por que
 % v1alpha1 e não v1, e uma sobre por que kind e não minikube no ambiente de

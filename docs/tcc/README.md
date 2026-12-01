@@ -6,10 +6,13 @@ Fonte LaTeX da monografia, em `abntex2` (classe que já implementa ABNT NBR 1472
 ## Compilar
 
 ```bash
-./build-entregas.sh       # gera os 2 PDFs de entrega + o documento completo
+./build-entregas.sh       # gera os três PDFs de entrega e main.pdf
 ./tex2docx.py entrega1-tcc-santiago.docx 01-introducao 02-fundamentacao
 ./tex2docx.py entrega2-tcc-santiago.docx 01-introducao 02-fundamentacao \
               03-metodologia 04-requisitos 05-modelagem
+./tex2docx.py entrega3-tcc-santiago.docx 01-introducao 02-fundamentacao \
+              03-metodologia 04-requisitos 05-modelagem 06-desenvolvimento \
+              07-resultados 08-conclusao
 latexmk -pdf main.tex     # gera só o main.pdf
 latexmk -C                # limpa artefatos
 ```
@@ -18,7 +21,7 @@ latexmk -C                # limpa artefatos
 |---|---|---|
 | `entrega1-tcc-santiago.pdf` | 1 e 2 | 1ª entrega: objetivos, justificativa, fundamentação |
 | `entrega2-tcc-santiago.pdf` | 1 a 5 | 2ª entrega, cumulativa: acrescenta metodologia, requisitos e modelagem |
-| `main.pdf` | 1 a 8 | documento completo, com 6, 7 e 8 ainda em esqueleto |
+| `entrega3-tcc-santiago.pdf` e `main.pdf` | 1 a 8 | documento completo, com desenvolvimento, resultados e conclusão |
 
 Os recortes saem do mesmo `main.tex`, trocando só a lista de `\include`. Referência
 cruzada entre capítulos usa número literal ("o Capítulo 6") em vez de `\ref`,
@@ -36,11 +39,11 @@ instalado lá, não precisa configurar nada.
 | `capitulos/01-introducao.tex` | **escrito** |
 | `capitulos/02-fundamentacao.tex` | **escrito** — inclui trabalhos correlatos e justificativa técnica das escolhas |
 | `capitulos/03-metodologia.tex` | **escrito** — DSR, condução, ambiente e cenários |
-| `capitulos/04-requisitos.tex` | **escrito** — RF01-RF12, RNF01-RNF08, RN01-RN07 |
+| `capitulos/04-requisitos.tex` | **escrito** — RF01-RF15, RNF01-RNF08, RN01-RN07 |
 | `capitulos/05-modelagem.tex` | **escrito** — atores, casos de uso, arquitetura, fluxo de reconciliação |
-| `capitulos/06-desenvolvimento.tex` | esqueleto |
-| `capitulos/07-resultados.tex` | esqueleto |
-| `capitulos/08-conclusao.tex` | esqueleto |
+| `capitulos/06-desenvolvimento.tex` | implementação e testes do reconciliador e da admissão |
+| `capitulos/07-resultados.tex` | resultados por cenário, discussão e ameaças à validade |
+| `capitulos/08-conclusao.tex` | resposta à pergunta de pesquisa e trabalhos futuros |
 | `referencias.bib` | 34 entradas em ABNT NBR 6023 |
 
 ## Versão .docx
@@ -107,23 +110,55 @@ assim, abra uma vez no editor que o orientador usa antes de entregar.
 | 2ª entrega: modelagem | cap. 5 | pronto |
 | 2ª entrega: revisão da 1ª | caps. 1 e 2 | pronto |
 
-Falta escrever os capítulos 6, 7 e 8, que não são cobrados nestas duas entregas.
+## Reproduzir a troca de liderança (C9)
 
-Os esqueletos têm as seções já numeradas e, em comentário `%`, o que entra em
-cada uma — inclusive de qual seção do `notas-aprendizado.md` sai o material.
+Na raiz do repositório, execute `docker build -t tenantforge:avaliacao .` e
+`bash test/cenarios/c9-lideranca.sh`. O roteiro precisa de Docker, Kind,
+kubectl, jq e GNU date. Ele cria um Kind de nome único, usa kubeconfig próprio
+e remove o cluster ao sair. O diretório indicado na saída guarda as duas
+leituras da Lease, os logs por réplica, a cota alterada e o tempo observado.
+
+## Capacidade dedicada no EKS (C7)
+
+O C7 requer um EKS de laboratório com Karpenter, um EC2NodeClass funcional,
+o manager com `--enable-node-pool` e o webhook de Pods operacional. Com o
+contexto e o custo de uma instância sob demanda autorizados, execute
+`bash test/cenarios/c7-eks.sh CONTEXTO-EKS`. O roteiro usa o contexto
+informado em cada chamada, cria um Tenant com nome gerado pela API e verifica
+a admissão do Pod, a referência do NodeClaim ao NodePool, o identificador AWS
+e a colocação do Pod em um nó novo e marcado para o inquilino.
+
+A saída identifica a pasta local com os objetos observados. O encerramento
+remove o Tenant criado e aguarda o desaparecimento de NodePool, NodeClaims e
+nós na API. A cobrança e a terminação da instância são verificadas na conta
+AWS do laboratório. Este cenário permanece pendente de execução real.
+
+## Publicação da aplicação (C13)
+
+A suíte de integração testa o controller de TenantWorkload com envtest.
+O ensaio com Pods prontos e coleta de lixo ainda aguarda execução completa.
+O workflow `C13 TenantWorkload` compila o manager e roda o ensaio em um
+executor do GitHub Actions. Um push da revisão na branch `avaliacao/c13`
+dispara o ensaio nessa revisão. Quando o workflow estiver na branch padrão,
+também é possível iniciá-lo manualmente. O relatório de aceite sai no log do job.
+
+Em um host dedicado, com Docker (API 1.48+), Kind, kubectl e jq, prepare
+a imagem com `docker build -t tenantforge:c13 .` e, na raiz do projeto,
+execute `bash test/cenarios/c13-tenantworkload.sh`. Para usar outra tag local,
+informe `IMG`. O roteiro cria um cluster exclusivo e anuncia a pasta que
+guarda os objetos observados.
 
 ## Antes de entregar
 
-1. **Nome completo do orientador** em `main.tex` (`\orientador{}`). Hoje está
-   `Prof. Eduardo`, sem sobrenome e sem titulação. É o único campo que falta e
-   aparece na folha de rosto.
-2. **Edição do Gil** marcada `% CONFERIR` no `referencias.bib`. Só afeta a 2ª
-   entrega, que é onde ele é citado (capítulo 3). As normas da ABNT estão no
-   `.bib` mas não são citadas no texto, então não entram na lista de
-   referências e o ano delas é irrelevante enquanto seguir assim.
-3. **Checar o regulamento do curso** — muita faculdade tem modelo próprio que
-   sobrepõe a ABNT em capa, margens e folha de aprovação. Se o teu curso exigir
-   `.docx`, o conteúdo migra sem perda: o texto está todo em arquivos separados.
+O regulamento de TCC de Sistemas de Informação da Unidade Passos consta do
+Apêndice IV do PPC de 2023. O documento inclui o encaminhamento da versão
+final pelo orientador após as correções da banca. Conferir o calendário e o
+modelo de entrega adotados pela turma. [PPC do curso](https://uemg.br/pesquisa-carangola/formularios/category/2538-unidade-passos?download=13577%3Appc-sistema-de-informacao-bacharelado-passos-2023).
+
+A edição de Gil citada no Capítulo 3 foi conferida com a bibliografia de
+Metodologia de Pesquisa do curso e com o registro da biblioteca do MDS.
+Ambos identificam a 6ª edição, publicada pela Atlas em São Paulo em 2017.
+[Catálogo bibliográfico do MDS](https://biblioteca.mds.gov.br/bib/2213).
 
 Já resolvido: instituição, curso, cidade, preâmbulo, resumo e abstract.
 Folha de aprovação, dedicatória, agradecimentos e epígrafe seguem comentados

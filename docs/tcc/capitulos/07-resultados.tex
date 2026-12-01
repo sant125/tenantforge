@@ -1,29 +1,254 @@
 \chapter{Resultados e discussão}
 \label{cap:resultados}
 
-\section{Execução dos cenários de validação}
-\label{sec:execucao-cenarios}
-% Um quadro: cenário, ação, resultado esperado, resultado observado.
-% Capturas de kubectl e trechos de log do controller como evidência.
+Este capítulo relata a execução do procedimento definido na
+Seção~\ref{sec:procedimento-avaliacao}. Onze cenários foram concluídos em
+ambiente local. Permanecem pendentes o provisionamento real de nós em C7
+e a avaliação de ponta a ponta da aplicação em C13.
 
-\section{Self-healing observado}
-\label{sec:self-healing}
-% Notas seção 13 — marco já registrado e testado ao vivo: Tenant -> Namespace
-% com ownerReference correta, CreateOrUpdate idempotente, e
-% .Owns(&corev1.Namespace{}) disparando o Reconcile sozinho quando o Namespace
-% é apagado na mão, recriando-o sem intervenção e sem reiniciar o processo.
+\section{Ambiente da execução}
+\label{sec:ambiente-execucao}
+
+Os cenários C1 a C6 e C8 a C12 foram executados em \textit{cluster} local
+provisionado com \textit{kind}, nas versões da Tabela~\ref{tab:versoes}. Os
+cenários C1 a C4, C6, C8 e C12 foram executados três vezes, em
+\textit{clusters} recriados do zero a cada rodada, e os três conjuntos
+produziram o mesmo resultado.
+
+Dois aspectos do ambiente precisam constar, porque condicionam o que foi
+possível observar.
+
+O primeiro é o \textit{plugin} de rede. A versão do \textit{kindnet}
+distribuída com o \textit{kind} utilizado implementa \textit{NetworkPolicy},
+condição verificada na própria execução do cenário C5 e não assumida: uma
+política que nega todo o tráfego, aplicada a um \textit{Namespace} de prova,
+converteu uma conexão aceita em conexão recusada. Sem essa verificação, o
+cenário não teria como distinguir isolamento efetivo de ausência de aplicação
+da política.
+
+O segundo é um defeito de configuração do próprio ambiente, encontrado durante
+a avaliação e registrado aqui por afetar a reprodução. Os limites de
+\textit{inotify} do sistema hospedeiro estavam abaixo do que o \textit{kind}
+exige, e o resultado era o encerramento do \textit{kube-proxy} com erro de
+descritores esgotados. Sem o \textit{kube-proxy}, o roteamento de endereços de
+serviço não funciona, o servidor de DNS do \textit{cluster} nunca se torna
+pronto e o servidor de API não consegue invocar \textit{webhooks} de admissão.
+Duas execuções do cenário C5 foram conduzidas nessa condição e produziram
+observações que pareciam confirmar o isolamento, quando na verdade as cargas de
+teste sequer haviam iniciado. O episódio motivou as salvaguardas descritas na
+Seção~\ref{sec:procedimento-avaliacao} e é retomado na discussão.
+
+\section{Registro dos cenários}
+\label{sec:execucao-cenarios}
+
+A Tabela~\ref{tab:resultados} resume o resultado de cada cenário. O registro
+completo, com a saída de cada instrumento, é produzido pelos roteiros
+do diretório \texttt{test/cenarios} na árvore descrita na
+Seção~\ref{sec:ambiente}.
+
+\begin{table}[htb]
+\caption{\label{tab:resultados}Resultado dos cenários de avaliação}
+\begin{tabular}{@{}p{1.1cm}p{10.2cm}p{2.6cm}@{}}
+\toprule
+\textbf{Cód.} & \textbf{Resultado observado} & \textbf{Situação} \\
+\midrule
+C1 & \textit{Namespace}, cota e política criados, cada um com referência de propriedade para o \texttt{Tenant}; rótulos de inquilino e de cliente aplicados; cota com 2 CPU e 4 GiB, correspondentes ao porte \texttt{Medium}; condição \texttt{Available} publicada como verdadeira & Aceito \\
+C2 & \texttt{resourceVersion} inalterada nos três recursos derivados, e o laço registrou ausência de operação em todas as escritas da segunda reconciliação & Aceito \\
+C3a & \textit{Namespace} recriado sem reinício do processo, com identificador único distinto do anterior & Aceito \\
+C3b & Cota e política recriadas individualmente, com o \textit{Namespace} inalterado & Aceito \\
+C3c & Cota alterada para 99 CPU e política reduzida a um tipo restauradas ao estado declarado & Aceito \\
+C4 & Cota convergida para 4 CPU e 8 GiB ao mudar o porte, com política e \textit{Namespace} inalterados & Aceito \\
+C5 & Conexão vinda de outro \textit{Namespace} recusada, conexão interna aceita e resolução de nomes funcional, após a correção descrita na Seção~\ref{sec:defeitos} & Aceito \\
+C6 & \textit{Namespace} e derivados removidos em até seis segundos, sem objetos remanescentes & Aceito \\
+C7 & Não executado nesta versão & Pendente \\
+C8 & Dois inquilinos convergidos para os novos limites após alteração do \textit{ConfigMap}, sem reinício do processo & Aceito \\
+C9 & Uma transferência da \textit{Lease} para a réplica sobrevivente, que restaurou a cota de 99 para 1 CPU. Intervalo observado de 20,015~s entre o pedido de encerramento e a correção & Aceito \\
+C10 & Laço completo executado com a conta de serviço prevista, sem recusa por autorização, após a correção descrita na Seção~\ref{sec:defeitos} & Aceito \\
+C11 & Seletor e tolerância injetados na carga comum; carga que declara o direcionamento de outro inquilino preservada como submetida & Aceito \\
+C12 & Condição publicada como falsa com o motivo correspondente, sem alteração de recurso derivado, e retomada após recriar o \textit{ConfigMap} & Aceito \\
+C13 & Reconciliação verificada em \texttt{envtest}. Ensaio em \textit{kind} interrompido na importação das imagens & Pendente \\
+\bottomrule
+\end{tabular}
+\fonte{Elaborado pelos autores.}
+\end{table}
+
+No C9, a réplica \texttt{c9-a} detinha a \textit{Lease} e a \texttt{c9-b}
+aguardava a eleição. Após o encerramento da primeira, o roteiro gravou uma
+cota de 99 CPU em um ambiente de porte \texttt{Small}. O contador de transições
+da \textit{Lease} passou de zero para um. A réplica \texttt{c9-b} tornou-se
+titular e seu registro de reconciliação indicou a atualização da cota, cujo
+valor voltou a 1 CPU. Os registros das duas réplicas mostraram a sucessora
+iniciando a reconciliação após o encerramento da antecessora. O intervalo de
+20,015~s inclui o pedido de exclusão, a eleição, a escrita e a observação pelo
+cliente. Trata-se de uma observação local com um nó e uma troca de liderança.
+A identificação da imagem e os instantes registrados estão no arquivo
+\texttt{test/cenarios/evidencias/c9-kind.txt}.
+
+Para a extensão de publicação de cargas, cinco testes passaram contra o
+servidor de API do \texttt{envtest}. O teste com o \textit{Manager} em execução
+criou o pedido de uma réplica, observou o \textit{Deployment}, alterou o
+derivado para quatro e observou a volta a uma réplica no mesmo objeto. Os
+demais testes verificaram atualização de imagem, escala a zero, estabilidade
+em reconciliações repetidas, validação da entrada, propriedade do ambiente e
+recusa de adoção de um \textit{Deployment} homônimo.
+Na repetição da suíte com \texttt{make test}, os pacotes do reconciliador e
+da admissão passaram com o servidor de API v1.36.2. A cobertura de
+instruções registrada pelo Go foi de 83,1\% e 96,9\%, respectivamente.
+Essa suíte exercita a API e as decisões dos componentes.
+Na tentativa de executar C13 em \textit{kind}, a importação de uma imagem
+falhou antes da implantação. A prontidão de contêineres e a remoção em cascata
+nesse cenário permanecem sem medição.
+
+\section{Defeitos encontrados pela avaliação}
+\label{sec:defeitos}
+
+Três cenários recusaram o artefato na primeira execução, e os defeitos
+correspondentes foram corrigidos. O registro deles importa mais do que a lista
+de aceitações, por uma razão metodológica: todos os três haviam passado pela
+inspeção que a versão anterior deste trabalho tratava como evidência.
+
+\subsection{Escrita desnecessária a cada reconciliação}
+
+O laço montava os rótulos do \textit{Namespace} substituindo o mapa inteiro. Como
+o servidor de API mantém nesse objeto um rótulo próprio, descartado a cada
+passagem, a função de criação ou atualização concluía que o objeto havia mudado
+e emitia uma escrita em toda reconciliação.
+
+O ponto que interessa ao método é que essa escrita não aparecia no campo de
+versão do recurso, \texttt{metadata.resourceVersion}. O servidor repõe o rótulo
+retirado, constata
+que o objeto resultante é igual ao armazenado e não incrementa a versão. Um
+critério que aceitasse apenas a versão do recurso, ou a saída \texttt{unchanged}
+de uma reaplicação de manifesto, teria dado o RNF01 por atendido. O defeito só
+apareceu no segundo instrumento exigido pelo cenário C2, que é o resultado
+devolvido pela operação de escrita.
+
+\subsection{Isolamento de rede que impedia a comunicação interna}
+
+A política do nível \texttt{Isolated} declarava restrição de entrada e de saída,
+mas a única regra de saída liberava a resolução de nomes. Como uma conexão só se
+estabelece quando a saída de quem chama e a entrada de quem recebe estão ambas
+liberadas, a regra de entrada que permite o próprio \textit{Namespace} nunca
+chegava a ser avaliada: o pacote era descartado na saída do cliente. Na prática,
+duas cargas do mesmo inquilino não conseguiam se comunicar, ao contrário do que
+a RN06 declara.
+
+O objeto \textit{NetworkPolicy} estava bem formado, era aceito pelo servidor de
+API e declarava os tipos de política corretos. Nenhuma inspeção do objeto
+revelaria o problema. Ele foi encontrado porque o cenário C5 mede tráfego, e
+corrigido com o acréscimo de uma regra de saída para o próprio
+\textit{Namespace}, espelhando a de entrada.
+
+\subsection{Permissões insuficientes que travavam a reconciliação}
+
+A revisão das regras de RBAC, motivada pelo RNF06, retirou \texttt{list} e
+\texttt{watch} do recurso que representa a capacidade dedicada, sob o argumento
+de que o laço não o observa por meio do mecanismo de roteamento de eventos. O
+argumento estava errado, e o erro é instrutivo.
+
+O cliente que o \textit{Manager} entrega ao \textit{Reconciler} lê do
+\textit{cache}, e a primeira leitura de um tipo inicia um \textit{informer} para
+ele. Um \textit{informer} precisa listar e observar. Sem essas permissões ele não
+sincroniza, e a leitura permanece bloqueada em vez de falhar. O laço parava no
+meio da reconciliação, sem erro registrado, sem condição publicada e sem
+concluir.
+
+O defeito atravessou três camadas de verificação antes de aparecer. A execução
+fora do \textit{cluster} usa credenciais de administração e não o revela, que é
+exatamente o ponto discutido na Seção~\ref{sec:fora-do-cluster}. O teste
+automatizado que assume a identidade da conta de serviço usa cliente direto, e
+não o cliente apoiado no \textit{cache}. O teste do recurso de capacidade
+dedicada executa com credenciais amplas. Ele só se manifestou no cenário C10,
+com o artefato implantado no \textit{cluster}, e na forma mais difícil de
+diagnosticar, que é a ausência de qualquer sinal.
+
+A correção devolveu as permissões e acrescentou o tipo à verificação
+automatizada de permissões, que agora exige que a conta de serviço consiga
+listar todo tipo que o laço lê, e não apenas os observados.
+
+\section{Comparação com o procedimento manual}
+\label{sec:resultado-comparacao}
+
+A Tabela~\ref{tab:comparacao} compara os dois modos de provisionar um inquilino
+com a mesma configuração resultante, segundo a medida definida na
+Seção~\ref{sec:comparacao-manual}.
+
+\begin{table}[htb]
+\caption{\label{tab:comparacao}Esforço de especificação nos dois modos}
+\begin{tabular}{@{}p{6.4cm}p{3.4cm}p{3.4cm}@{}}
+\toprule
+\textbf{Grandeza} & \textbf{Modo manual} & \textbf{Com o artefato} \\
+\midrule
+Objetos a escrever & 3 & 1 \\
+Linhas de manifesto & 48 & 8 \\
+Campos que exigem conhecer primitivos de isolamento & 21 & 0 \\
+Campos preenchidos em termos de negócio & 0 & 3 \\
+\bottomrule
+\end{tabular}
+\fonte{Elaborado pelos autores.}
+\end{table}
+
+A medida tem limite reconhecido e não deve ser lida além dele. Ela mede esforço
+de especificação, não qualidade do resultado nem probabilidade de erro humano,
+cuja estimativa exigiria observar várias pessoas executando o procedimento. A
+contagem de campos que exigem conhecer primitivos é a mais próxima do objetivo
+declarado no Capítulo 1, e é também a que melhor sustenta o RNF08: no manifesto
+do recurso \texttt{Tenant} não há seletor de rótulo, unidade de CPU nem
+referência a tipo de política.
+
+Há ainda uma diferença que a tabela não captura e que é a razão de existir do
+artefato. O modo manual produz os objetos uma vez; nada reage à remoção ou
+alteração posterior deles. Essa diferença é o que os cenários C3a, C3b e C3c
+medem, e não tem equivalente em contagem de linhas.
 
 \section{Discussão}
 \label{sec:discussao}
-% Responder à questão da seção \ref{sec:problema} com base nas evidências.
-% Comparar com o procedimento manual: o que deixou de ser possível errar.
-% Discutir honestamente os limites: sem webhook de validação, especificação
-% inválida só é detectada em tempo de reconciliação, e a dedicação de nós é
-% direcionamento por valor padrão, não fronteira de segurança (seção 2.7.3);
-% o isolamento permanece lógico, não de kernel.
+
+A pergunta da Seção~\ref{sec:pergunta} tem duas unidades de observação. A
+primeira é o ambiente produzido. No C1, o pedido de porte \texttt{Medium}
+resultou em cota de 2 CPU e 4 GiB e no C8 dois inquilinos acompanharam uma
+alteração nos parâmetros sem que fosse necessário reescrever seus pedidos.
+A padronização decorre de os pedidos consultarem a mesma definição de porte.
+Quem escolhe esse porte pode fazê-lo sem declarar os limites individuais. A
+comparação da Tabela~\ref{tab:comparacao} quantifica a diferença de
+especificação para essa configuração.
+
+A segunda unidade é o ambiente ao longo do tempo. C3a distingue uma recriação
+de uma simples leitura ao registrar a mudança de identificador do
+\textit{Namespace}. C3b mantém o \textit{Namespace} e remove os derivados. Em
+C3c, o objeto continua presente e a divergência está em seu conteúdo. Os três
+casos estabelecem que o laço responde tanto à ausência quanto a uma alteração
+de estado nos recursos observados. A aceitação de C2 acrescenta uma condição
+importante para operar esse mecanismo continuamente. Uma segunda passagem
+sobre os objetos já convergidos deve terminar sem escrita desnecessária.
+
+Esses resultados dependem do recurso e da transição. C5 mede quais conexões
+funcionaram depois da aplicação da política. C11 mede os campos gravados na
+admissão do \textit{Pod}. Uma carga que já declara o seletor de inquilino
+conserva essa declaração. Por isso, o resultado de C11 sustenta uma afirmação
+sobre direcionamento por padrão. A validação da capacidade efetivamente
+entregue pelo provedor continua reservada ao C7. O modelo de ameaça e as
+responsabilidades da Tabela~\ref{tab:garantias} delimitam o uso desses
+resultados na escolha de uma arquitetura de isolamento.
 
 \section{Ameaças à validade}
 \label{sec:ameacas}
-% Ambiente de teste local (kind) com um único nó; ausência de carga real;
-% número reduzido de inquilinos; C7 validado em ambiente distinto (EKS) dos
-% demais cenários, o que impede comparar tempos entre eles.
+
+A validade interna do C5 depende de haver uma conexão funcional para restringir.
+O problema com o \textit{inotify} do hospedeiro mostrou como uma carga que
+sequer iniciou pode produzir a mesma resposta aparente que um bloqueio de
+tráfego. As tentativas nessa condição foram descartadas. A medição aceita
+inclui uma conexão inicialmente bem-sucedida e uma política de prova cujo
+efeito foi observado no ambiente.
+
+A execução local reúne plano de controle e cargas em um único nó e envolve
+poucos inquilinos. As repetições em \textit{clusters} recriados dão evidência
+de repetibilidade para os cenários indicados na Seção~\ref{sec:ambiente-execucao}.
+Tempos de recuperação sob carga de produção, contenção entre muitos inquilinos
+e falhas que atinjam o próprio nó exigem outros experimentos.
+
+Os autores também definiram e executaram os cenários. Fixar os critérios de
+aceite e disponibilizar os roteiros permite que terceiros repitam a
+avaliação. A comparação manual cobre uma configuração e mede a extensão do
+manifesto. Avaliar a aprendizagem, o tempo gasto ou a frequência de erro
+exigiria observar participantes do público-alvo, tarefa que permanece aberta.

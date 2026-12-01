@@ -19,43 +19,89 @@ descrito na documentação oficial como a forma canônica de estender a platafor
 tipo de recurso na API e assume o ciclo de vida daquilo que esse recurso
 representa \cite{dobies2020}.
 
-Em paralelo, poucas organizações mantêm um \textit{cluster} por cliente ou por
-equipe. O custo de operar vários planos de controle leva à divisão de um mesmo
-\textit{cluster} entre inquilinos distintos, arranjo que a documentação oficial
-chama de \textit{multi-tenancy} \cite{k8sdocs-multitenancy}. A plataforma
-oferece os primitivos que sustentam essa divisão: \textit{Namespace} para
-separação lógica, \textit{ResourceQuota} e \textit{LimitRange} para teto de
-consumo, \textit{NetworkPolicy} para restrição de tráfego e RBAC para controle
-de acesso. O que ela não oferece é uma abstração que reúna esses primitivos. Não
-existe, na API padrão, um objeto chamado \textit{Tenant}.
+Em paralelo, manter um \textit{cluster} por cliente ou por equipe multiplica o
+número de planos de controle a operar e o custo associado a eles. A
+documentação da plataforma registra o compartilhamento de um mesmo
+\textit{cluster} entre inquilinos como alternativa adotada para reduzir custo e
+simplificar a administração, arranjo que ela chama de \textit{multi-tenancy}
+\cite{k8sdocs-multitenancy}. A plataforma oferece os primitivos que sustentam
+essa divisão: \textit{Namespace} para separação lógica, \textit{ResourceQuota} e
+\textit{LimitRange} para teto de consumo, \textit{NetworkPolicy} para restrição
+de tráfego e RBAC para controle de acesso. O que ela não oferece é uma abstração
+que reúna esses primitivos. Não existe, na API padrão, um objeto chamado
+\textit{Tenant}.
 
 \section{Problema}
 \label{sec:problema}
 
 Sem essa abstração, cada novo inquilino exige que alguém componha à mão um
-conjunto de objetos que só fazem sentido juntos. O procedimento é repetitivo e
-depende de conhecimento que costuma estar na cabeça de quem opera, sem registro
-em lugar nenhum. Três consequências aparecem com frequência.
+conjunto de objetos que só fazem sentido juntos. O ponto de partida é
+desfavorável: o Kubernetes não garante separação estrita entre cargas que
+dividem um nó, e o comportamento padrão da rede é permitir toda comunicação
+entre \textit{Pods} \cite{nsa2022}. O isolamento, portanto, não é o estado
+inicial do \textit{cluster}. Ele é construído por quem o configura, e existe
+apenas na medida em que essa configuração estiver correta.
 
-A primeira é a divergência entre inquilinos. Dois \textit{tenants} criados em
-momentos diferentes, ou por pessoas diferentes, acabam diferindo em pontos que
-importam, como a presença de uma política de rede restritiva ou o teto de
-memória aplicado.
+Compor essa configuração corretamente exige conhecimento especializado, e a
+composição incorreta não falha de forma visível: ela produz um \textit{cluster}
+que funciona, aceita cargas e aparenta estar isolado. A
+Tabela~\ref{tab:modos-falha} relaciona os modos de falha que decorrem de
+omissões ou erros nessa composição, o primitivo que endereça cada um e a
+situação de cada um neste trabalho.
 
-A segunda é o desvio de configuração, ou \textit{drift}. Objetos removidos ou
-editados fora do processo estabelecido continuam divergentes até que alguém
-perceba, o que em geral acontece durante um incidente.
+\begin{table}[htb]
+\caption{\label{tab:modos-falha}Modos de falha da composição manual e cobertura do artefato}
+\begin{tabular}{@{}p{4.4cm}p{4.0cm}p{5.2cm}@{}}
+\toprule
+\textbf{Modo de falha} & \textbf{Primitivo que endereça} & \textbf{Situação neste trabalho} \\
+\midrule
+Carga de um inquilino alcança pela rede a de outro, por ausência de política restritiva & \textit{NetworkPolicy} & Coberto, RF04 e RF05, com efeito medido no cenário C5 \\
+Consumo de um inquilino degrada o desempenho dos demais no mesmo \textit{cluster} & \textit{ResourceQuota} & Coberto, RF03, com efeito medido nos cenários C1 e C4 \\
+Carga sem limite individual esgota o nó mesmo sob cota agregada & \textit{LimitRange} & Não implementado, registrado entre os trabalhos futuros \\
+Fuga de contêiner alcança cargas de outros inquilinos no mesmo nó & Nós dedicados ao inquilino & Coberto, RF11, com avaliação pendente no cenário C7 \\
+Nó comprometido lê objetos sensíveis de outro inquilino & Autorizador de nós e \textit{NodeRestriction} & Fora do artefato, discutido na Seção 2.7.3 \\
+Permissão excessiva sobre recursos de escopo de \textit{cluster} atravessa a fronteira lógica inteira & RBAC & Fora do escopo, com as responsabilidades delimitadas na Seção~\ref{sec:rbac-fora} \\
+\bottomrule
+\end{tabular}
+\fonte{Elaborado pelos autores, com base em \citeonline{nsa2022} e em \citeonline{k8sdocs-multitenancy}.}
+\end{table}
 
-A terceira recai sobre quem precisa de um ambiente mas não domina a plataforma.
-No modelo manual, pedir um ambiente isolado para um cliente significa descrever
-o pedido em seletores de rótulo, classes de \textit{Ingress} e unidades de CPU,
-vocabulário que pertence a quem administra o \textit{cluster} e não a quem
-desenvolve a aplicação.
+Duas observações sobre a tabela orientam o recorte deste trabalho. A primeira é
+que nenhum dos primitivos listados é difícil de usar isoladamente: a
+dificuldade está em saber quais combinar, com quais valores e com quais
+interações entre eles. A segunda é que o artefato cobre parte dos modos de
+falha, e não todos, de modo que ele reduz a superfície de erro sem eliminar a
+necessidade de quem administra o \textit{cluster}.
 
-A pergunta que este trabalho investiga é se as decisões de provisionamento de um
-inquilino podem ser encapsuladas em um recurso declarativo da própria API do
-Kubernetes, de modo que a consistência entre inquilinos e a correção de desvios
-passem a ser responsabilidade da plataforma, e não da disciplina de quem opera.
+Dessa dificuldade de composição decorrem ainda duas consequências de operação.
+A primeira é a divergência entre inquilinos: dois \textit{tenants} criados em
+momentos diferentes, ou por pessoas diferentes, podem diferir em pontos que
+importam, sem que nada no \textit{cluster} sinalize a diferença. A segunda é o
+desvio de configuração, ou \textit{drift}: objetos removidos ou editados fora do
+processo estabelecido permanecem divergentes do estado pretendido até que
+alguém compare os dois, e no modelo manual não existe componente encarregado
+dessa comparação.
+
+Há, por fim, uma consequência que recai sobre quem precisa de um ambiente mas
+não administra a plataforma. No modelo manual, pedir um ambiente isolado
+significa descrever o pedido em seletores de rótulo, classes de
+\textit{Ingress} e unidades de CPU, vocabulário que pertence a quem administra o
+\textit{cluster} e não a quem desenvolve a aplicação.
+
+\subsection{Pergunta de pesquisa}
+\label{sec:pergunta}
+
+Dessas três consequências deriva a pergunta que o trabalho investiga: em que
+medida o TenantForge permite padronizar o provisionamento de inquilinos e
+restaurar configurações divergentes, considerando cenários definidos de criação,
+alteração e exclusão de recursos?
+
+A formulação é deliberadamente orientada aos critérios de avaliação. Ela não
+pergunta se a abstração pode ser construída, o que seria respondido pela própria
+existência do artefato, e sim quanto do problema descrito acima ela resolve.
+A resposta é construída a partir dos cenários da Seção~3.5,
+cada um com critério de aceite definido antes da execução, e é retomada no
+Capítulo 8.
 
 \section{Objetivos}
 \label{sec:objetivos}
@@ -78,8 +124,9 @@ negócio.
     \textit{Manager} e \textit{Reconciler}, e justificar por que a reconciliação
     \textit{level-triggered} é adequada ao problema;
   \item desenhar a \textit{Custom Resource Definition} do recurso
-    \texttt{Tenant} a partir de requisitos de negócio, de modo que seus campos
-    sejam preenchíveis por equipes sem domínio prévio da plataforma;
+    \texttt{Tenant} a partir de requisitos de negócio, de modo a reduzir o
+    conhecimento necessário sobre os primitivos de isolamento para solicitar um
+    inquilino;
   \item implementar o \textit{controller} de reconciliação em Go, com o
     arcabouço Kubebuilder, garantindo idempotência das escritas e propriedade
     explícita dos recursos derivados por meio de \textit{ownerReferences};
@@ -92,14 +139,64 @@ negócio.
     necessário para alcançar níveis mais estritos de isolamento.
 \end{alineas}
 
+O terceiro objetivo merece uma delimitação, porque a redação anterior deste
+trabalho afirmava que a especificação seria preenchível por equipes sem domínio
+prévio da plataforma. Essa afirmação é mais ampla do que o trabalho sustenta: o
+recurso é submetido em manifesto YAML por meio de \texttt{kubectl}, o que
+permanece ferramental de Kubernetes, conforme discutido na
+Seção~5.6. O que o artefato reduz é o conhecimento exigido sobre
+os primitivos de isolamento e sobre a composição entre eles, e é essa a
+formulação adotada aqui e no requisito não funcional correspondente. Avaliar
+usabilidade junto de pessoas sem conhecimento da plataforma exigiria estudo com
+esse público, que não integra o recorte deste trabalho.
+
+A Tabela~\ref{tab:objetivos} relaciona cada objetivo específico ao capítulo em
+que é atendido e à evidência que sustenta o atendimento.
+
+\begin{table}[htb]
+\caption{\label{tab:objetivos}Objetivos específicos e evidência de atendimento}
+\begin{tabular}{@{}p{5.6cm}p{2.4cm}p{5.6cm}@{}}
+\toprule
+\textbf{Objetivo específico} & \textbf{Onde} & \textbf{Evidência} \\
+\midrule
+Caracterizar \textit{soft} e \textit{hard multi-tenancy} & Seções 2.7.1 a 2.7.3 & Revisão da documentação da plataforma e dos projetos de referência, com o quadro de garantias da Tabela~\ref{tab:garantias} \\
+Descrever o modelo de extensibilidade & Seções 2.4 e 2.5 & Descrição da pilha de bibliotecas e do papel de cada abstração do \textit{controller-runtime} \\
+Desenhar a \textit{CRD} do recurso \texttt{Tenant} & Seção 5.5 e Capítulo 6 & Esquema de campos, tipos e validações, e manifesto mínimo da Seção~5.6 \\
+Implementar o \textit{controller} & Capítulo 6 & Implementação na árvore de trabalho descrita na Seção~3.4 e trecho comentado da publicação de estado \\
+Avaliar o artefato & Capítulo 7 & Registro por cenário, com estado inicial, ação, resultado esperado, resultado observado e evidência \\
+Discutir limitações & Capítulos 7 e 8 & Ameaças à validade e relação do que permanece compartilhado, da Seção 2.7.3 \\
+\bottomrule
+\end{tabular}
+\fonte{Elaborado pelos autores.}
+\end{table}
+
 \section{Justificativa}
 \label{sec:justificativa}
 
-Padronizar o provisionamento por meio de um recurso declarativo reduz a
-superfície de erro humano e torna auditável a configuração de cada inquilino,
-que passa a ser um objeto versionado na própria API. Um desvio deixa de exigir
-intervenção: é corrigido pelo laço de reconciliação, sem que ninguém precise
-notar o problema primeiro.
+A Seção~\ref{sec:problema} sustenta que o isolamento entre inquilinos não é o
+estado inicial do \textit{cluster}, e sim o resultado de uma composição de
+primitivos que exige conhecimento especializado. Daí decorre a justificativa
+deste trabalho, que é a mesma que deu origem ao padrão \textit{operator}:
+transformar conhecimento operacional em software, de modo que ele seja escrito
+uma vez por quem o possui e consumido muitas vezes por quem não o possui
+\cite{philips2016}.
+
+Aplicado ao problema aqui tratado, esse argumento tem três consequências
+concretas. A primeira é que a decisão sobre quais primitivos compor, e com
+quais valores, passa a residir no \textit{controller} e no \textit{ConfigMap}
+mantido por quem administra a plataforma, e não no manifesto de quem solicita o
+ambiente. A segunda é que a configuração de cada inquilino se torna auditável,
+porque passa a ser um objeto versionado na própria API em vez de um conjunto de
+arquivos aplicados em momentos distintos. A terceira é que um desvio deixa de
+exigir intervenção: é corrigido pelo laço de reconciliação, sem que ninguém
+precise notar o problema primeiro.
+
+Convém delimitar o alcance dessa justificativa, porque ela é frequentemente
+esticada além do que sustenta. O artefato não elimina a necessidade de quem
+administra o \textit{cluster}, e a Tabela~\ref{tab:modos-falha} mostra por quê:
+parte dos modos de falha depende de controles que permanecem fora dele. O que
+ele reduz é o conhecimento exigido de quem solicita um ambiente, e a quantidade
+de decisões tomadas de novo a cada inquilino.
 
 Existe ainda um motivo conceitual, que orienta a fundamentação teórica deste
 trabalho. O padrão \textit{operator} costuma ser apresentado como mecanismo
@@ -134,34 +231,124 @@ do plano de controle compartilhado a decisão sobre o que cada inquilino pode
 fazer. O modelo de ameaça adotado é, portanto, o de equipes de uma mesma
 organização, e não o de clientes mutuamente desconfiados.
 
+\subsection{Situação de cada item do escopo}
+\label{sec:situacao-escopo}
+
+Como esta é uma versão parcial do trabalho, conviver com itens em estágios
+diferentes é inevitável, e misturá-los no texto corrido produz afirmação mais
+ampla do que o estado real. A Tabela~\ref{tab:escopo} separa o que está
+implementado no código, o que está implementado mas ainda sem evidência de
+avaliação, e o que está apenas planejado. A coluna de situação usa três valores
+com significado fixo, repetidos nas tabelas de requisitos do Capítulo 4:
+\textit{implementado} indica presença na árvore de trabalho identificada
+na Seção~3.4 e avaliação registrada no Capítulo 7;
+\textit{implementado, avaliação pendente} indica presença no código sem
+evidência de avaliação nesta versão; e \textit{planejado} indica ausência do
+código.
+
+\begin{table}[htb]
+\caption{\label{tab:escopo}Situação dos itens do escopo nesta versão}
+\begin{tabular}{@{}p{6.0cm}p{3.6cm}p{4.0cm}@{}}
+\toprule
+\textbf{Item} & \textbf{Situação} & \textbf{Observação} \\
+\midrule
+\textit{Namespace}, \textit{ResourceQuota} e \textit{NetworkPolicy} derivados do recurso \texttt{Tenant} & Implementado & Núcleo do isolamento lógico \\
+Propriedade e remoção em cascata por \textit{ownerReferences} & Implementado & \\
+Externalização de parâmetros em \textit{ConfigMap} & Implementado & \\
+Capacidade dedicada por inquilino com Karpenter & Implementado, avaliação pendente & Depende de provedor com substrato de nuvem, avaliado no cenário C7 \\
+\textit{Webhook} de admissão para mutação & Implementado & Injeta nas cargas o seletor e a tolerância do inquilino, conforme a Seção 2.7.3 \\
+Publicação de estado em \texttt{status.conditions} & Implementado & Condição \texttt{Available}, com o motivo da falha quando houver \\
+\textit{Webhook} de admissão para validação & Fora do escopo & Discutido como o que separaria a dedicação de nós de uma fronteira de segurança \\
+Geração de vínculos de RBAC por inquilino & Fora do escopo & Responsabilidades descritas na Seção~\ref{sec:rbac-fora} \\
+\textit{Ingress} dedicado por inquilino & Fora do escopo & O recorte pressupõe controlador de entrada compartilhado \\
+Interface gráfica de preenchimento & Fora do escopo & Limitação discutida na Seção~5.6 \\
+\bottomrule
+\end{tabular}
+\fonte{Elaborado pelos autores.}
+\end{table}
+
 O provisionamento de capacidade computacional dedicada por inquilino integra o
 escopo e é implementado por meio do Karpenter \cite{karpenter}, que provisiona e
-desprovisiona nós sob demanda a partir de um recurso declarativo. O suporte
-equivalente sobre os grupos de nós gerenciados de outros provedores, como o
-redimensionamento automático nativo do Google Kubernetes Engine, fica como
-evolução, por depender de mecanismo distinto de provisionamento.
+desprovisiona nós sob demanda a partir de um recurso declarativo. O código que
+emite esse recurso existe, e o que falta é a evidência de que o nó é
+efetivamente criado e recebe as cargas do inquilino, verificação que depende de
+um provedor com substrato de nuvem e está prevista no cenário C7. Por isso o
+item aparece como implementado com avaliação pendente, e não como implementado.
+O suporte equivalente sobre os grupos de nós gerenciados de outros provedores,
+como o redimensionamento automático nativo do Google Kubernetes Engine, fica
+como evolução, por depender de mecanismo distinto de provisionamento.
+
+Uma segunda API, \texttt{TenantWorkload}, permite ao time publicar uma aplicação
+no ambiente provisionado. O pedido identifica a imagem, a quantidade de
+réplicas e os recursos por contêiner. O \textit{operator} mantém um
+\textit{Deployment} no próprio \textit{Namespace}. Essa extensão é avaliada
+separadamente no cenário C13.
 
 Integra também o escopo o \textit{webhook} de admissão para mutação, acionado
-na criação de cargas de trabalho para injetar nelas os seletores e as
-tolerâncias que as direcionam aos nós do inquilino. Sem ele, essas definições
-teriam de ser escritas pelo time da aplicação, o que contraria o próprio
-objetivo de poupar esse público do vocabulário da plataforma. A contrapartida
-assumida é a infraestrutura que um \textit{webhook} exige: um servidor HTTPS no
-\textit{Manager} e a gestão do certificado que a API usa para confiar nele.
+na criação de cargas de trabalho para injetar nelas o seletor e a tolerância que
+as direcionam aos nós do inquilino. Sem ele, essas definições teriam de ser
+escritas pelo time da aplicação, o que contraria o próprio objetivo de poupar
+esse público do vocabulário da plataforma. A contrapartida assumida é a
+infraestrutura que um \textit{webhook} exige: um servidor HTTPS no
+\textit{Manager}, o certificado que a API usa para confiar nele, emitido no
+\textit{cluster} pelo cert-manager, e a decisão sobre o que fazer quando o
+\textit{webhook} está indisponível. Essas três questões são tratadas no
+Capítulo 6, e o comportamento é verificado no cenário C11.
 
-Ficam fora da implementação a validação de admissão que rejeitaria uma carga
-declarando tolerância à marcação de outro inquilino, discutida na Seção 2.7.3
-como o que separa a dedicação de nós de uma fronteira de segurança; a geração
-automática de vínculos de RBAC por inquilino; e a exposição de serviços por
-\textit{Ingress} dedicado, uma vez que o recorte adotado pressupõe um
-controlador de entrada compartilhado no \textit{cluster}; e a interface gráfica
-para preenchimento do recurso, de modo que o inquilino é declarado em manifesto
-submetido com \texttt{kubectl}. Esta última merece registro explícito por tocar
-o próprio objetivo do trabalho, e é retomada na modelagem. Cada um desses
-pontos é discutido no Capítulo 8.
+Convém antecipar o limite desse mecanismo, desenvolvido na Seção 2.7.3 e
+retomado no Capítulo 7: ele injeta um valor padrão e não impede nada. Uma carga
+que declare por conta própria o direcionamento para outro inquilino é aceita
+como está, porque recusá-la exigiria admissão de validação, que segue fora do
+escopo.
+
+\subsection{Controles de acesso pressupostos}
+\label{sec:rbac-fora}
+
+A geração automática de vínculos de RBAC por inquilino fica fora da
+implementação, e essa exclusão tem relação direta com o isolamento que o
+artefato anuncia. Convém, portanto, separar responsabilidades.
+
+O artefato cria e mantém os objetos que delimitam escopo de nomes, teto de
+consumo e tráfego permitido. Ele não decide quem pode agir dentro desse escopo.
+Essa decisão é tomada pelo RBAC do \textit{cluster}, e os vínculos que a
+expressam são criados por quem administra o \textit{cluster}, fora do laço de
+reconciliação.
+
+Três condições precisam, portanto, ser satisfeitas antes de o isolamento
+produzido pelo artefato ter efeito prático. A primeira é que os usuários do
+inquilino tenham permissão restrita ao \textit{Namespace} correspondente, por
+meio de \textit{RoleBinding} nesse \textit{Namespace}, e não de
+\textit{ClusterRoleBinding}. A segunda é que não lhes seja concedida permissão
+de escrita sobre os recursos de escopo de \textit{cluster} relacionados na
+Seção 2.7.3, entre eles as próprias \textit{CustomResourceDefinitions} e os
+\textit{ClusterRoles}. A terceira é que a permissão de criar, alterar e remover
+objetos \texttt{Tenant} fique restrita a quem administra a plataforma, uma vez
+que um inquilino capaz de editar o próprio \texttt{Tenant} pode elevar o
+próprio teto de consumo e desligar o próprio isolamento de rede.
+
+Sem essas três condições, os objetos criados pelo artefato continuam existindo e
+descrevendo a separação pretendida, mas nada impede que sejam contornados. A
+geração automática desses vínculos é registrada entre os trabalhos futuros do
+Capítulo 8, e a verificação de que as permissões do próprio \textit{controller}
+são suficientes e mínimas é o cenário C10 da Seção~3.5.
+
+Ficam fora da implementação, além disso, a validação de admissão que rejeitaria
+uma carga declarando tolerância à marcação de outro inquilino, discutida na
+Seção 2.7.3 como o que separa a dedicação de nós de uma fronteira de segurança;
+a exposição de serviços por \textit{Ingress} dedicado, uma vez que o recorte
+adotado pressupõe um controlador de entrada compartilhado no \textit{cluster}; e
+a interface gráfica para preenchimento do recurso, de modo que o inquilino é
+declarado em manifesto submetido com \texttt{kubectl}. Esta última merece
+registro explícito por tocar o próprio objetivo do trabalho, e é retomada na
+Seção~5.6. Cada um desses pontos é discutido no Capítulo 8.
 
 \section{Organização do trabalho}
 \label{sec:organizacao}
+
+Esta é uma versão parcial do trabalho. Os Capítulos 1 a 5 estão redigidos, e os
+Capítulos 6, 7 e 8 estão estruturados em seções cujo conteúdo depende da
+conclusão da avaliação descrita no Capítulo 3. A descrição a seguir anuncia,
+portanto, o que cada capítulo conterá na versão completa.
 
 O Capítulo 2 apresenta a fundamentação teórica, cobrindo a arquitetura do
 Kubernetes, seu modelo de extensibilidade, os primitivos de isolamento que
@@ -169,8 +356,11 @@ sustentam \textit{multi-tenancy} e a justificativa técnica das escolhas de
 construção. O Capítulo 3 descreve a classificação da pesquisa, o método adotado,
 a condução do desenvolvimento e o procedimento de avaliação. O Capítulo 4
 apresenta os requisitos funcionais, não funcionais e as regras de negócio. O
-Capítulo 5 traz a modelagem, com atores, casos de uso, arquitetura e fluxo de
-reconciliação. O Capítulo 6 detalha o projeto da \textit{Custom Resource
-Definition} e a implementação do \textit{controller}. O Capítulo 7 relata os
-cenários de validação e discute os resultados. O Capítulo 8 retoma a pergunta de
-pesquisa, sintetiza as contribuições e aponta os trabalhos futuros.
+Capítulo 5 traz a modelagem, com atores, casos de uso, arquitetura, fluxo de
+reconciliação e modelagem de dados. O Capítulo 6 detalha o projeto da
+\textit{Custom Resource Definition} e a implementação do \textit{controller}. O
+Capítulo 7 relata a execução dos cenários de validação, com o registro por
+cenário previsto na Seção~3.5, e discute os
+resultados. O Capítulo 8 retoma a pergunta de pesquisa da
+Seção~\ref{sec:pergunta}, sintetiza as contribuições e aponta os trabalhos
+futuros.

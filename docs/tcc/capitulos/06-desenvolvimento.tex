@@ -1,53 +1,219 @@
 \chapter{Desenvolvimento}
 \label{cap:desenvolvimento}
 
-\section{Requisitos do artefato}
-\label{sec:requisitos}
-% Funcionais e não funcionais. Requisito central: a especificação deve ser
-% preenchível por quem não domina a plataforma.
+Uma solicitação de ambiente para um cliente contém duas decisões de naturezas
+distintas. O solicitante escolhe o porte de serviço e o nível de isolamento. A
+equipe que opera o \textit{cluster} determina, por exemplo, quanta memória
+corresponde a esse porte e de onde pode chegar tráfego de entrada. Este capítulo
+acompanha uma solicitação desde o objeto que a registra até o mecanismo que
+restaura a cota quando ela é alterada.
 
-\section{Projeto da API: a CustomResourceDefinition Tenant}
+\section{Projeto da API do Tenant}
 \label{sec:projeto-api}
-% Notas seção 11 (decisões de desenho do TenantSpec) e 11.5 (assunção de
-% escopo do MVP: exposição via Ingress compartilhado).
-% Justificar campo por campo:
-%   clientName       -> identidade do inquilino, validada como DNS subdomain;
-%   tier             -> Small|Medium|Large, traduzido em ResourceQuota;
-%   networkIsolation -> Open|Isolated, traduzido em NetworkPolicy;
-%   nodePool         -> nós dedicados.
-% Justificar também o scope=Cluster e o subrecurso status com Conditions.
+
+O nome do \texttt{Tenant} identifica o ambiente e dá nome ao seu
+\textit{Namespace}. O campo \texttt{clientName} tem função distinta. Dois
+ambientes do mesmo cliente podem ter nomes diferentes e compartilhar o rótulo
+de cliente nos recursos derivados. A especificação exige também um
+\texttt{tier}, que seleciona o orçamento de recursos, e um valor de
+\texttt{networkIsolation}, que seleciona a configuração de rede. O campo
+booleano opcional \texttt{nodePool} registra o pedido de capacidade dedicada.
+Os valores admitidos constam da Tabela~\ref{tab:campos}.
+
+O \texttt{Tenant} tem escopo de \textit{cluster}. Assim pode ser proprietário
+tanto de um \textit{Namespace} quanto de objetos que residem dentro dele. O
+solicitante escreve a intenção em \texttt{spec}. O \textit{controller} publica
+o resultado da última tentativa no subrecurso \texttt{status}. Essa separação
+permite conceder à conta de serviço permissão de atualizar o estado sem lhe
+conceder permissão para alterar o pedido do cliente.
 
 \section{Estrutura do projeto}
 \label{sec:estrutura}
-% Notas seção 6: cmd/, api/, internal/. Layout gerado pelo Kubebuilder
-% \cite{kubebuilder} e o que foi acrescentado.
+
+O projeto usa a estrutura do Kubebuilder \cite{kubebuilder}. Os tipos em
+\texttt{api/v1alpha1} definem o contrato usado para gerar o esquema da CRD.
+O ponto de entrada em \texttt{cmd/main.go} registra os tipos, configura o
+\textit{Manager} e associa a ele dois componentes. O reconciliador, em
+\texttt{internal/controller}, atua sobre recursos já registrados na API. O
+\textit{webhook}, em \texttt{internal/webhook}, atua durante a criação de um
+\textit{Pod}, antes da persistência. Os manifestos em \texttt{config} reúnem
+conta de serviço, permissões, parâmetros e registro de admissão.
 
 \section{Implementação do laço de reconciliação}
 \label{sec:implementacao-reconcile}
 
-\subsection{Namespace e propriedade}
-% CreateOrUpdate idempotente + SetControllerReference.
+Cada evento entrega ao método \texttt{Reconcile} a chave de um inquilino. A
+primeira leitura recupera a especificação atual. Se o inquilino já foi excluído,
+a função encerra e a coleta de lixo do Kubernetes trata os dependentes pelas
+referências de propriedade. Para um inquilino existente, o laço lê a
+configuração da plataforma antes de escrever os derivados. As escritas ocorrem
+em sequência. Se uma etapa falhar depois da criação do \textit{Namespace}, por
+exemplo, a próxima tentativa encontra esse objeto e prossegue a partir do
+estado armazenado.
 
-\subsection{Tradução de tier em ResourceQuota}
-% Mapa tier -> limites.
+\subsection{Namespace e propriedade}
+
+A função \texttt{CreateOrUpdate} carrega o objeto quando ele existe e aplica
+uma função que define o estado desejado. No caso do \textit{Namespace}, o
+reconciliador examina o identificador único e o rótulo de inquilino antes de
+estabelecer a propriedade. Se o nome já estiver em uso e o rótulo divergir ou
+estiver ausente, a reconciliação falha. Isso evita que a simples coincidência
+de nomes torne um ambiente em uso dependente de um novo \texttt{Tenant} e,
+por consequência, sujeito à sua exclusão em cascata.
+
+Os rótulos de parametrização são acrescentados ao mapa existente. Em seguida
+são aplicados os rótulos de identidade, que têm precedência. Essa ordem preserva
+rótulos mantidos pelo servidor e por outros componentes. O efeito sobre a
+idempotência aparece no cenário C2.
+
+\subsection{Tradução do porte em cota}
+
+O esquema da CRD fixa os três portes admitidos. Quem administra a plataforma
+pode alterar o orçamento de cada porte por meio do \textit{ConfigMap}. Na
+configuração distribuída com o projeto, o porte \texttt{Medium} corresponde a
+2 unidades de CPU e 4 GiB de memória. A função \texttt{limitesDoPorte} procura
+a entrada correspondente, interpreta cada quantidade e entrega o mapa ao campo
+\texttt{spec.hard} da \textit{ResourceQuota}. Esses valores limitam a soma das
+solicitações no \textit{Namespace}. A definição de valores padrão por contêiner
+por meio de \textit{LimitRange} está fora da implementação avaliada. Uma entrada
+de porte sem limites resulta em erro com a condição \texttt{PorteNaoConfigurado}.
 
 \subsection{Isolamento de rede}
-% NetworkPolicy do tier Isolated: restringe ao próprio namespace, libera
-% egresso de DNS e ingresso do controlador de entrada, identificado por
-% par rótulo/valor configurável.
 
-\subsection{Externalização da configuração}
-% Parâmetros movidos para ConfigMap observada pelo controller, com
-% reconciliação de todos os Tenants quando ela muda.
+Para o nível \texttt{Isolated}, a política seleciona todos os \textit{Pods}
+do \textit{Namespace}. A entrada admite os pares do próprio ambiente e as origens
+em \textit{Namespaces} identificados pelo rótulo configurado para o controlador
+de entrada. A saída permite comunicação entre os pares locais e tráfego UDP na
+porta 53 para destinos IPv4. Esta última regra permite a consulta ao DNS e seu
+alcance abrange qualquer destino IPv4 nessa porta. A comunicação interna
+depende de regras nas duas direções, como mostrou o cenário C5.
 
-\subsection{Nós dedicados}
-% Integração com Karpenter \cite{karpenter}.
+Para \texttt{Open}, o laço pula a criação da política. Uma mudança posterior de
+\texttt{Isolated} para \texttt{Open} deixa a política anteriormente criada no
+ambiente. O C5 exercita a transição no sentido de aplicar a restrição. O sentido
+inverso delimita a afirmação de convergência para mudanças de nível.
+
+\subsection{Configuração e publicação do estado}
+
+O \textit{Deployment} obtém seu \textit{Namespace} pela Downward API. Um
+\textit{replacement} do Kustomize insere nos argumentos do processo o nome
+efetivo do \textit{ConfigMap}, incluindo o prefixo aplicado durante a
+instalação. Se a configuração estiver indisponível, o laço publica
+\texttt{Available=False} com o motivo correspondente e devolve o erro ao
+\textit{controller-runtime} para nova tentativa com atraso progressivo.
+
+Ao concluir as etapas habilitadas, o laço publica \texttt{Available=True} com
+a geração do \texttt{Tenant} que examinou. A condição descreve os objetos
+tratados pelo laço. A comprovação de tráfego entre dois \textit{Pods} exige
+uma medição própria. A guarda ao final de \texttt{marcaEstado} evita que uma
+reconciliação que encontra o estado atualizado gere outra escrita e outro
+evento sobre o próprio inquilino.
+
+\subsection{Capacidade dedicada e admissão de cargas}
+
+Quando o processo é iniciado com a funcionalidade habilitada e o inquilino
+pede nós dedicados, o reconciliador emite um \texttt{NodePool} do Karpenter
+\cite{karpenter}. O modelo do nó recebe o rótulo do inquilino e uma marcação
+\texttt{NoSchedule} com a mesma chave e valor. A configuração identifica a
+classe do provedor e pode restringir tipos de instância e quantidade de nós.
+O modelo solicita capacidade sob demanda. A criação do nó e o agendamento da
+carga envolvem o provedor e o escalonador, etapas previstas em C7.
+
+O \textit{webhook} registrado para criação de \textit{Pods} consulta o
+\texttt{Tenant} de mesmo nome que o \textit{Namespace} do pedido. A leitura
+direta na API permite atender admissões durante a inicialização dos
+\textit{caches} do \textit{Manager}. Para uma carga comum do inquilino dedicado,
+a mutação acrescenta o seletor do nó e, quando necessária, a tolerância à
+marcação. O seletor restringe os destinos elegíveis e a tolerância permite usar
+o destino marcado. Quando a carga já declara a chave de seleção do inquilino, o
+código preserva sua escolha. C11 verifica essa decisão no objeto persistido.
+
+O registro usa a política de falha \texttt{Fail} e seleciona os
+\textit{Namespaces} que possuem o rótulo de inquilino. Neles, uma falha na
+chamada de admissão impede a criação do \textit{Pod}, inclusive se a carga
+dispensaria mutação. Na instalação distribuída, o cert-manager emite o
+certificado servido pelo \textit{webhook} e injeta no registro a autoridade
+certificadora usada para verificar a conexão.
 
 \section{Observação de recursos derivados}
 \label{sec:owns}
-% SetupWithManager: For(Tenant) + Owns(Namespace, NetworkPolicy, ResourceQuota)
-% + Watches na ConfigMap. Explicar o que cada um dispara.
 
-\section{Listagens relevantes}
+O \textit{Manager} observa o \texttt{Tenant} e relaciona eventos de
+\textit{Namespace}, \textit{NetworkPolicy} e \textit{ResourceQuota} ao
+proprietário. Assim, quando uma cota tem seu teto alterado diretamente, o
+evento retorna ao mesmo laço que a criou. A especificação do inquilino e a
+configuração da plataforma continuam sendo as fontes dos valores desejados.
+Uma mudança no \textit{ConfigMap} de parâmetros afeta potencialmente todos
+os inquilinos. O tratador filtra por nome e \textit{Namespace}, lista os
+inquilinos e enfileira uma solicitação para cada um.
+
+O registro das observações dispensa a CRD opcional de \texttt{NodePool} na
+inicialização. Em consequência, uma alteração isolada nesse recurso depende de
+outra reconciliação do inquilino para ser corrigida. Quando a capacidade
+dedicada está habilitada, as leituras pelo cliente do \textit{Manager} ainda
+exigem permissão de listar e observar o tipo para alimentar o \textit{cache}.
+O Capítulo 7 relata o efeito de retirar essas permissões.
+
+\section{Publicação de uma aplicação pelo inquilino}
+
+A equipe publica um \texttt{TenantWorkload} no \textit{Namespace} do seu
+ambiente. A especificação exige uma imagem e solicitações de CPU e memória
+por contêiner, aceita limites e usa uma réplica como valor inicial. Informar
+zero réplicas permite suspender a execução. A cota agregada continua definida
+pelo porte do inquilino.
+
+O segundo reconciliador consulta o \texttt{Tenant} de mesmo nome que o
+\textit{Namespace}. Antes de criar um \textit{Deployment}, verifica o rótulo
+de inquilino e a referência de propriedade do ambiente. O identificador único
+do \texttt{TenantWorkload} passa a integrar a referência de propriedade do
+derivado e o seletor dos \textit{Pods}. Se encontrar um \textit{Deployment}
+homônimo sem essa propriedade, o laço preserva o objeto e registra a falha
+na condição da carga.
+
+Um evento do pedido ou do \textit{Deployment} próprio aciona nova
+reconciliação. A condição \texttt{Applied} registra a geração do pedido cuja
+especificação foi aplicada. A disponibilidade de réplicas requer ainda
+admissão, agendamento e execução dos contêineres. Por essa razão, o critério
+de C13 inclui a leitura do estado da implantação.
+
+\section{Testes automatizados}
+\label{sec:testes}
+
+Os testes de unidade do \textit{webhook} exercitam a função de mutação com um
+cliente simulado. Entre os casos estão a preservação de seletores existentes e
+a repetição da mutação sem duplicar a tolerância. Os testes com \texttt{envtest}
+submetem o \textit{Pod} ao servidor de API e verificam o objeto que passou pelo
+registro de admissão. A asserção procura a tolerância pela chave do inquilino,
+pois o servidor pode acrescentar outras tolerâncias.
+
+Os testes do reconciliador verificam referências de propriedade, condições,
+correção de uma cota divergente e recusa de adoção de um \textit{Namespace}.
+Para a idempotência, comparam versões de recursos e examinam o resultado de
+escrita registrado pelo laço. O teste de RBAC carrega o papel distribuído com
+o projeto e usa um cliente com a identidade da conta de serviço. Exercita o
+caminho de reconciliação e verifica operações permitidas e proibidas. O C10
+complementa esse teste ao executar o processo implantado com seu cliente
+apoiado em \textit{cache}.
+
+\section{Leitura de um trecho da implementação}
 \label{sec:listagens}
-% Trechos curtos e comentados (10 a 20 linhas). Código extenso vai em apêndice.
+
+O trecho a seguir reproduz a construção da condição em \texttt{marcaEstado}.
+A geração observada vincula a resposta à versão da intenção lida pelo laço.
+A função auxiliar compara a condição com a entrada já armazenada, e o
+resultado dessa comparação decide se haverá uma chamada de escrita à API.
+
+\begin{verbatim}
+mudou := meta.SetStatusCondition(&tenant.Status.Conditions,
+    metav1.Condition{
+        Type:               CondicaoDisponivel,
+        Status:             estado,
+        Reason:             motivo,
+        Message:            mensagem,
+        ObservedGeneration: tenant.Generation,
+    })
+if !mudou {
+    return nil
+}
+return r.Status().Update(ctx, tenant)
+\end{verbatim}

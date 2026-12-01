@@ -1,21 +1,57 @@
 \chapter{Conclusão}
 \label{cap:conclusao}
 
-% Retomar a questão de pesquisa, sem introduzir conceito novo.
-% Sintetizar as contribuições: o artefato em si, o recorte de API orientada a
-% negócio e o registro metodológico da construção.
+A pergunta da Seção~\ref{sec:pergunta} pode ser respondida em duas partes.
+Quanto à padronização, um pedido que informa o cliente, o porte e o nível de
+isolamento produziu um ambiente com identidade, orçamento e política de rede
+correspondentes. Quando a administração da plataforma alterou o orçamento de
+um porte, os dois inquilinos observados adotaram os novos valores. Quanto à
+restauração, a remoção do \textit{Namespace} ou de um derivado e a edição
+direta da cota e da política acionaram a reconstrução do estado declarado.
+Essas observações sustentam o uso do TenantForge para os fluxos de
+provisionamento e correção avaliados em um \textit{cluster} compartilhado.
+
+A contribuição de projeto reside em atribuir a decisão sobre os primitivos
+à equipe que define os portes e as políticas. No exemplo avaliado, o pedido
+passou de três manifestos para um. A necessidade de compreender e manter a
+política persiste na plataforma, mas cada solicitante pode reutilizar a mesma
+definição. A contribuição metodológica foi associar cada promessa a um efeito
+observável. A comunicação entre cargas e os registros das operações de escrita
+revelaram defeitos que os objetos armazenados, examinados isoladamente,
+deixavam passar.
+
+O alcance dessa resposta é o isolamento lógico entre equipes que compartilham
+um plano de controle. A aplicação das políticas depende do componente de rede,
+e a autorização de pessoas para operar cada ambiente depende dos vínculos de
+RBAC mantidos pela administração. O direcionamento de cargas para capacidade
+dedicada foi observado na admissão. A criação efetiva de nós pelo provedor
+permanece uma questão experimental em aberto no cenário C7. Para cargas
+declaradas por \texttt{TenantWorkload}, observou-se a restauração do número
+de réplicas na especificação do \textit{Deployment}. A confirmação do ciclo
+até os contêineres prontos e a exclusão da aplicação permanece em C13.
 
 \section{Trabalhos futuros}
 \label{sec:trabalhos-futuros}
-% Notas seção 12 (roadmap soft vs hard multi-tenancy):
-%  - webhook de validação, para impor a dedicação de nós em vez de só sugeri-la
-%    (o de mutação já está implementado);
-%  - interface para criar e atualizar Tenant pela API, sem escrever manifesto;
-%    é o trabalho futuro que mais afeta o objetivo declarado (ver seção 5.6);
-%  - geração de RBAC por inquilino;
-%  - Ingress dedicado por tenant;
-%  - status.conditions completo (Available, Progressing, Degraded) e eventos;
-%  - métricas Prometheus do controller e SLO de convergência;
-%  - FlowSchema por porte de serviço, para estender o isolamento declarado à
-%    concorrência no servidor de API (citado na seção 2.7.3);
-%  - caminho para hard multi-tenancy (plano de controle por inquilino).
+
+A primeira extensão da avaliação consiste em executar C7 com o Karpenter e
+registrar a cadeia completa entre o pedido, o nó criado e o \textit{Pod}
+agendado. Uma segunda investigação pode observar pessoas do público-alvo
+provisionando o mesmo ambiente das duas formas. Tempo de conclusão, pedidos
+de auxílio e erros de configuração permitiriam avaliar a facilidade de uso
+que a comparação de manifestos apenas sugere.
+
+Duas decisões da plataforma merecem experimentos próprios. A primeira é
+definir valores padrão por contêiner com \textit{LimitRange} e verificar
+a interação com a cota agregada do ambiente. A segunda é explicitar como
+tratar a retirada de opções anteriormente solicitadas, como uma política
+de isolamento ou um conjunto de nós dedicados que ainda hospeda cargas.
+Esses casos exigem critérios de aceite para a transição e para o destino
+dos recursos já existentes.
+
+A oferta de uma interface de solicitação, a geração de vínculos de RBAC e
+a validação de declarações de agendamento ampliariam o conjunto de tarefas
+que a plataforma pode assumir. A exposição por controlador de entrada
+dedicado e a distribuição da capacidade do servidor de API por porte tratam
+outras dimensões de compartilhamento. Um estudo dirigido a inquilinos
+mutuamente desconfiados exigiria rever o modelo de ameaça e avaliar tanto o
+plano de controle quanto o isolamento das cargas nos nós.
