@@ -120,18 +120,11 @@ leituras da Lease, os logs por réplica, a cota alterada e o tempo observado.
 
 ## Capacidade dedicada no EKS (C7)
 
-O C7 requer um EKS de laboratório com Karpenter, um EC2NodeClass funcional,
-o manager com `--enable-node-pool` e o webhook de Pods operacional. Com o
-contexto e o custo de uma instância sob demanda autorizados, execute
-`bash test/cenarios/c7-eks.sh CONTEXTO-EKS`. O roteiro usa o contexto
-informado em cada chamada, cria um Tenant com nome gerado pela API e verifica
-a admissão do Pod, a referência do NodeClaim ao NodePool, o identificador AWS
-e a colocação do Pod em um nó novo e marcado para o inquilino.
-
-A saída identifica a pasta local com os objetos observados. O encerramento
-remove o Tenant criado e aguarda o desaparecimento de NodePool, NodeClaims e
-nós na API. A cobrança e a terminação da instância são verificadas na conta
-AWS do laboratório. Este cenário permanece pendente de execução real.
+O aceite do C7 está registrado em `37b085c`. No EKS, o Karpenter adicionou
+um nó `t3.medium` para a carga. O total passou de dois para três e voltou a
+dois após a remoção. O roteiro `test/cenarios/c7-eks.sh` usa o contexto
+Kubernetes ativo e recebe nome do cluster, subnets, grupo de segurança e papel
+IAM dos nós. O registro em `test/cenarios/evidencias/c7-eks.txt` inclui a saída do ensaio e a identificação do ambiente. A revisão exata do binário não foi registrada.
 
 ## Publicação da aplicação (C13)
 

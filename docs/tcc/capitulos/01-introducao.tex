@@ -56,9 +56,9 @@ situação de cada um neste trabalho.
 \textbf{Modo de falha} & \textbf{Primitivo que endereça} & \textbf{Situação neste trabalho} \\
 \midrule
 Carga de um inquilino alcança pela rede a de outro, por ausência de política restritiva & \textit{NetworkPolicy} & Coberto, RF04 e RF05, com efeito medido no cenário C5 \\
-Consumo de um inquilino degrada o desempenho dos demais no mesmo \textit{cluster} & \textit{ResourceQuota} & Coberto, RF03, com efeito medido nos cenários C1 e C4 \\
+Consumo de um inquilino degrada o desempenho dos demais no mesmo \textit{cluster} & \textit{ResourceQuota} & RF03. C1 e C4 verificam os limites da cota \\
 Carga sem limite individual esgota o nó mesmo sob cota agregada & \textit{LimitRange} & Não implementado, registrado entre os trabalhos futuros \\
-Fuga de contêiner alcança cargas de outros inquilinos no mesmo nó & Nós dedicados ao inquilino & Coberto, RF11, com efeito medido no cenário C7 \\
+Fuga de contêiner alcança cargas de outros inquilinos no mesmo nó & Nós dedicados ao inquilino & RF11. C7 observa o agendamento em nó dedicado. A contenção de uma fuga não foi avaliada \\
 Nó comprometido lê objetos sensíveis de outro inquilino & Autorizador de nós e \textit{NodeRestriction} & Fora do artefato, discutido na Seção 2.7.3 \\
 Permissão excessiva sobre recursos de escopo de \textit{cluster} atravessa a fronteira lógica inteira & RBAC & Fora do escopo, com as responsabilidades delimitadas na Seção~\ref{sec:rbac-fora} \\
 \bottomrule
@@ -139,16 +139,12 @@ negócio.
     necessário para alcançar níveis mais estritos de isolamento.
 \end{alineas}
 
-O terceiro objetivo merece uma delimitação, porque a redação anterior deste
-trabalho afirmava que a especificação seria preenchível por equipes sem domínio
-prévio da plataforma. Essa afirmação é mais ampla do que o trabalho sustenta: o
-recurso é submetido em manifesto YAML por meio de \texttt{kubectl}, o que
-permanece ferramental de Kubernetes, conforme discutido na
-Seção~5.6. O que o artefato reduz é o conhecimento exigido sobre
-os primitivos de isolamento e sobre a composição entre eles, e é essa a
-formulação adotada aqui e no requisito não funcional correspondente. Avaliar
-usabilidade junto de pessoas sem conhecimento da plataforma exigiria estudo com
-esse público, que não integra o recorte deste trabalho.
+O terceiro objetivo diz respeito ao vocabulário do pedido. A equipe informa o cliente,
+o porte e o isolamento, enquanto a plataforma define os limites de recursos e
+as regras de rede correspondentes. A inspeção dos manifestos na
+Seção~\ref{sec:resultado-comparacao} permite avaliar essa diferença. A facilidade
+de uso da interface por pessoas sem experiência em Kubernetes exigiria um
+estudo com participantes.
 
 A Tabela~\ref{tab:objetivos} relaciona cada objetivo específico ao capítulo em
 que é atendido e à evidência que sustenta o atendimento.
@@ -162,8 +158,8 @@ que é atendido e à evidência que sustenta o atendimento.
 Caracterizar \textit{soft} e \textit{hard multi-tenancy} & Seções 2.7.1 a 2.7.3 & Revisão da documentação da plataforma e dos projetos de referência, com o quadro de garantias da Tabela~\ref{tab:garantias} \\
 Descrever o modelo de extensibilidade & Seções 2.4 e 2.5 & Descrição da pilha de bibliotecas e do papel de cada abstração do \textit{controller-runtime} \\
 Desenhar a \textit{CRD} do recurso \texttt{Tenant} & Seção 5.5 e Capítulo 6 & Esquema de campos, tipos e validações, e manifesto mínimo da Seção~5.6 \\
-Implementar o \textit{controller} & Capítulo 6 & Implementação na árvore de trabalho descrita na Seção~3.4 e trecho comentado da publicação de estado \\
-Avaliar o artefato & Capítulo 7 & Registro por cenário, com estado inicial, ação, resultado esperado, resultado observado e evidência \\
+Implementar o \textit{controller} & Capítulo 6 & Implementação na base de código identificada na Seção~\ref{sec:ambiente} e trecho comentado da publicação de estado \\
+Avaliar o artefato & Capítulo 7 & Síntese dos resultados e identificação das evidências disponíveis \\
 Discutir limitações & Capítulos 7 e 8 & Ameaças à validade e relação do que permanece compartilhado, da Seção 2.7.3 \\
 \bottomrule
 \end{tabular}
@@ -187,9 +183,8 @@ quais valores, passa a residir no \textit{controller} e no \textit{ConfigMap}
 mantido por quem administra a plataforma, e não no manifesto de quem solicita o
 ambiente. A segunda é que a configuração de cada inquilino se torna auditável,
 porque passa a ser um objeto versionado na própria API em vez de um conjunto de
-arquivos aplicados em momentos distintos. A terceira é que um desvio deixa de
-exigir intervenção: é corrigido pelo laço de reconciliação, sem que ninguém
-precise notar o problema primeiro.
+arquivos aplicados em momentos distintos. A terceira é que a exclusão de uma cota ou a alteração das regras de uma
+política gerenciada em um ambiente isolado aciona sua reconciliação.
 
 Convém delimitar o alcance dessa justificativa, porque ela é frequentemente
 esticada além do que sustenta. O artefato não elimina a necessidade de quem
@@ -205,11 +200,11 @@ previsto. O funcionamento interno da plataforma mostra o contrário. A cadeia qu
 liga um \textit{Deployment} a um \textit{ReplicaSet}, e este a um \textit{Pod},
 é formada por \textit{controllers} que observam um recurso, criam recursos
 derivados e registram neles a relação de propriedade, que é a mesma mecânica
-empregada aqui. O \textit{kube-controller-manager} é, em termos de arquitetura,
-o mesmo \textit{Manager} que este trabalho instancia, com a diferença de
-hospedar dezenas de \textit{Reconcilers} nativos em vez de um customizado
-\cite{hausenblas2019}. Construir um \textit{operator} exercita a arquitetura
-interna do Kubernetes em vez de contorná-la.
+empregada aqui. O \textit{kube-controller-manager} reúne controladores nativos do Kubernetes
+em um processo \cite{hausenblas2019}. No TenantForge, o \textit{Manager} da
+biblioteca \texttt{controller-runtime} coordena os controladores da extensão.
+Os dois compartilham a responsabilidade de coordenar controladores, com
+implementações e conjuntos de recursos próprios.
 
 A escolha do tema também aproxima o trabalho das competências exigidas em
 engenharia de plataforma e confiabilidade, campo em que transformar conhecimento
@@ -234,17 +229,8 @@ organização, e não o de clientes mutuamente desconfiados.
 \subsection{Situação de cada item do escopo}
 \label{sec:situacao-escopo}
 
-Como esta é uma versão parcial do trabalho, conviver com itens em estágios
-diferentes é inevitável, e misturá-los no texto corrido produz afirmação mais
-ampla do que o estado real. A Tabela~\ref{tab:escopo} separa o que está
-implementado no código, o que está implementado mas ainda sem evidência de
-avaliação, e o que está apenas planejado. A coluna de situação usa três valores
-com significado fixo, repetidos nas tabelas de requisitos do Capítulo 4:
-\textit{implementado} indica presença na árvore de trabalho identificada
-na Seção~3.4 e avaliação registrada no Capítulo 7;
-\textit{implementado, avaliação pendente} indica presença no código sem
-evidência de avaliação nesta versão; e \textit{planejado} indica ausência do
-código.
+A Tabela~\ref{tab:escopo} identifica os mecanismos implementados, os cenários
+que os exercitam e os controles que cabem à plataforma.
 
 \begin{table}[htb]
 \caption{\label{tab:escopo}Situação dos itens do escopo nesta versão}
@@ -261,7 +247,8 @@ Publicação de estado em \texttt{status.conditions} & Implementado & Condição
 \textit{Webhook} de admissão para validação & Fora do escopo & Discutido como o que separaria a dedicação de nós de uma fronteira de segurança \\
 Geração de vínculos de RBAC por inquilino & Fora do escopo & Responsabilidades descritas na Seção~\ref{sec:rbac-fora} \\
 \textit{Ingress} dedicado por inquilino & Fora do escopo & O recorte pressupõe controlador de entrada compartilhado \\
-Interface gráfica de preenchimento & Fora do escopo & Limitação discutida na Seção~5.6 \\
+Publicação por \texttt{TenantWorkload} & Implementado & Gerencia um \textit{Deployment} no ambiente da equipe (C13) \\
+Interface gráfica de preenchimento & Implementado & Criação e listagem com a identidade do usuário. Seção~\ref{sec:interface} \\
 \bottomrule
 \end{tabular}
 \fonte{Elaborado pelos autores.}
@@ -331,7 +318,10 @@ Seção 2.7.3, entre eles as próprias \textit{CustomResourceDefinitions} e os
 \textit{ClusterRoles}. A terceira é que a permissão de criar, alterar e remover
 objetos \texttt{Tenant} fique restrita a quem administra a plataforma, uma vez
 que um inquilino capaz de editar o próprio \texttt{Tenant} pode elevar o
-próprio teto de consumo e desligar o próprio isolamento de rede.
+próprio teto de consumo ou modificar o isolamento solicitado.
+O time comunica o pedido à administração, que registra, altera ou remove o
+\texttt{Tenant}. Com permissão no próprio \textit{Namespace}, a equipe gerencia
+diretamente seus objetos \texttt{TenantWorkload}.
 
 Sem essas três condições, os objetos criados pelo artefato continuam existindo e
 descrevendo a separação pretendida, mas nada impede que sejam contornados. A
@@ -339,23 +329,12 @@ geração automática desses vínculos é registrada entre os trabalhos futuros 
 Capítulo 8, e a verificação de que as permissões do próprio \textit{controller}
 são suficientes e mínimas é o cenário C10 da Seção~3.5.
 
-Ficam fora da implementação, além disso, a validação de admissão que rejeitaria
-uma carga declarando tolerância à marcação de outro inquilino, discutida na
-Seção 2.7.3 como o que separa a dedicação de nós de uma fronteira de segurança;
-a exposição de serviços por \textit{Ingress} dedicado, uma vez que o recorte
-adotado pressupõe um controlador de entrada compartilhado no \textit{cluster}; e
-a interface gráfica para preenchimento do recurso, de modo que o inquilino é
-declarado em manifesto submetido com \texttt{kubectl}. Esta última merece
-registro explícito por tocar o próprio objetivo do trabalho, e é retomada na
-Seção~5.6. Cada um desses pontos é discutido no Capítulo 8.
+A admissão de validação de cargas e a exposição por \textit{Ingress} dedicado
+também ficam fora da implementação. O modelo pressupõe um controlador de
+entrada compartilhado.
 
 \section{Organização do trabalho}
 \label{sec:organizacao}
-
-Esta é uma versão parcial do trabalho. Os Capítulos 1 a 5 estão redigidos, e os
-Capítulos 6, 7 e 8 estão estruturados em seções cujo conteúdo depende da
-conclusão da avaliação descrita no Capítulo 3. A descrição a seguir anuncia,
-portanto, o que cada capítulo conterá na versão completa.
 
 O Capítulo 2 apresenta a fundamentação teórica, cobrindo a arquitetura do
 Kubernetes, seu modelo de extensibilidade, os primitivos de isolamento que
@@ -366,8 +345,7 @@ apresenta os requisitos funcionais, não funcionais e as regras de negócio. O
 Capítulo 5 traz a modelagem, com atores, casos de uso, arquitetura, fluxo de
 reconciliação e modelagem de dados. O Capítulo 6 detalha o projeto da
 \textit{Custom Resource Definition} e a implementação do \textit{controller}. O
-Capítulo 7 relata a execução dos cenários de validação, com o registro por
-cenário previsto na Seção~3.5, e discute os
-resultados. O Capítulo 8 retoma a pergunta de pesquisa da
-Seção~\ref{sec:pergunta}, sintetiza as contribuições e aponta os trabalhos
-futuros.
+Capítulo 7 apresenta os resultados nos ambientes local e gerenciado, os defeitos
+encontrados, a comparação com o procedimento manual e as ameaças à validade.
+O Capítulo 8 responde à pergunta de pesquisa e delimita as contribuições e os
+trabalhos futuros.

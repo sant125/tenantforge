@@ -148,6 +148,13 @@ def figuras(textos):
 
 
 def converte(texto, figs, refs, bib):
+    def listagem(m):
+        legenda, rotulo, codigo = m.groups()
+        return "Código %s – %s\n\n\\begin{verbatim}%s\\end{verbatim}" % (
+            refs[rotulo], legenda, codigo)
+
+    texto = re.sub(r"\\begin\{lstlisting\}\[[^\]]*caption=\{([^}]+)\},\s*"
+                   r"label=\{([^}]+)\}\](.*?)\\end\{lstlisting\}", listagem, texto, flags=re.S)
     for bloco, png in figs.items():
         texto = texto.replace(bloco, r"\includegraphics[width=0.95\textwidth]{%s}" % png)
     # \begin{center} dentro de figure faz o pandoc emitir HTML cru no markdown,
@@ -224,9 +231,9 @@ def sumario(itens, paginas):
             '<w:tabs><w:tab w:val="right" w:leader="dot" w:pos="%d"/></w:tabs>'
             '<w:spacing w:before="0" w:after="0" w:line="360" w:lineRule="auto"/>'
             '<w:ind w:left="%d" w:firstLine="0"/><w:jc w:val="left"/></w:pPr>'
-            '<w:r>%s<w:t xml:space="preserve">%s %s</w:t></w:r>'
+            '<w:r>%s<w:t xml:space="preserve">%s</w:t></w:r>'
             '<w:r>%s<w:tab/><w:t>%s</w:t></w:r></w:p>'
-            % (LARGURA, (nivel - 1) * 283, rpr, numero, escapa(texto), rpr, pagina))
+            % (LARGURA, (nivel - 1) * 283, rpr, escapa(f"{numero} {texto}".strip()), rpr, pagina))
     return "```{=openxml}\n%s\n```" % "".join(linhas)
 
 
@@ -364,6 +371,11 @@ def paginas_do_pdf(pdf, itens):
                 continue
             chave = re.sub(r"\s+", " ", titulo).casefold()[:18]
             for l in linhas:
+                if not numero:
+                    if "1" in mapa and l.casefold() == titulo.casefold():
+                        mapa[numero] = str(pag)
+                        break
+                    continue
                 # o proprio sumario lista todos os titulos: as entradas dele
                 # trazem preenchimento por pontos, e sao descartadas aqui
                 if ".." in l or not l.startswith(numero + " "):
@@ -535,6 +547,8 @@ def main():
     md = (TMP / "corpo.md").read_text(encoding="utf-8")
     # "Fonte:" de tabela e figura vai para o estilo de legenda, 10 pt
     md = re.sub(r"^(Fonte: .*)$", r'::: {custom-style="Caption"}\n\1\n:::', md, flags=re.M)
+    md = re.sub(r"^(Código \d+\.\d+ (?:--|–) .*)$",
+                r'::: {custom-style="CodeCaption"}\n\1\n:::', md, flags=re.M)
     # a lista de referencias nao e justificada nem recuada
     cabeca, _, cauda = md.rpartition("# Referências")
     if cabeca:
@@ -543,7 +557,7 @@ def main():
     ref = BASE / ".docx-build/abnt-reference.docx"
     subprocess.run([(BASE / "abnt-reference.py").as_posix(), ref.as_posix()], check=True)
 
-    itens = titulos(md)
+    itens = titulos(md) + [(1, "", "Referências")]
 
     def monta(paginas):
         (TMP / "doc.md").write_text(frente(sumario(itens, paginas)) + "\n\n" + md,

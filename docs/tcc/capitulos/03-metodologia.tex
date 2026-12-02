@@ -48,7 +48,7 @@ Identificação do problema & Levantamento do procedimento manual de provisionam
 Definição dos objetivos da solução & Tradução dessas falhas em requisitos verificáveis, apresentados no Capítulo 4. \\
 Projeto e desenvolvimento & Desenho da \textit{CustomResourceDefinition} e implementação incremental do laço de reconciliação, descritos nos Capítulos 5 e 6. \\
 Demonstração & Execução do artefato nos ambientes da Seção~\ref{sec:ambiente}, com inquilinos de portes e níveis de isolamento distintos. \\
-Avaliação & Submissão do artefato aos cenários da Seção~\ref{sec:procedimento-avaliacao}, cada um com critério de aceite definido previamente e registro individual no Capítulo 7. \\
+Avaliação & Submissão do artefato aos cenários da Seção~\ref{sec:procedimento-avaliacao}, cada um com critério de aceite definido previamente e síntese dos resultados no Capítulo~\ref{cap:resultados}. \\
 Comunicação & Esta monografia e o repositório público do código-fonte. \\
 \bottomrule
 \end{tabular}
@@ -58,15 +58,9 @@ Comunicação & Esta monografia e o repositório público do código-fonte. \\
 \subsection{Artefato e instrumentos de observação}
 \label{sec:instrumentos}
 
-A redação anterior deste trabalho afirmava que o artefato construído era também
-o instrumento de avaliação. A afirmação confunde duas coisas que o método
-distingue, e convém separá-las, porque é dessa separação que depende a
-independência entre o que se observa e o que observa.
-
-O artefato avaliado é o \textit{operator}: a \textit{CustomResourceDefinition}
-instalada no \textit{cluster} e o processo do \textit{controller} que reconcilia
-os objetos \texttt{Tenant}. É ele o objeto de estudo, e nada do que ele produz
-serve, por si, como prova de que funciona.
+O objeto de estudo compreende as APIs de \texttt{Tenant} e
+\texttt{TenantWorkload}, seus reconciliadores e a admissão de cargas. A
+avaliação funcional observa os efeitos das decisões desses componentes.
 
 Os instrumentos de observação são outros, externos ao laço, e estão relacionados
 na Tabela~\ref{tab:instrumentos}. A distinção tem consequência prática em dois
@@ -184,7 +178,7 @@ validaria a escrita do objeto em vez do isolamento pretendido. Em vez de supor
 que o \textit{plugin} em uso a implementa, o roteiro verifica essa condição na
 própria execução, conforme descrito na Seção~\ref{sec:procedimento-avaliacao}.
 
-A segunda modalidade prevista usa um \textit{cluster} Amazon EKS para o cenário
+A segunda modalidade usa um \textit{cluster} Amazon EKS para o cenário
 de provisionamento de nós dedicados. Esse cenário não é executável no ambiente
 local: o \textit{kind} não possui substrato de nuvem para criar máquinas, de
 modo que um recurso do Karpenter aplicado ali é aceito pela API sem nunca
@@ -205,12 +199,11 @@ Kubebuilder & 4.15.0 \\
 \texttt{k8s.io/api} e \texttt{k8s.io/apimachinery} & 0.36.0 \\
 \texttt{sigs.k8s.io/karpenter} & 1.14.1 \\
 \texttt{kubectl} & 1.35.0 \\
-cert-manager & emissor do certificado do \textit{webhook}, versão a registrar no Capítulo 7 \\
+cert-manager & v1.16.2 no manifesto padrão do roteiro de C10 e C11. A imagem instalada na rodada histórica não foi registrada \\
 \textit{envtest} & servidor de API v1.36.1 nos testes iniciais e v1.36.2 na repetição da suíte completa, com \textit{etcd} 3.6.8 \\
 Módulo do projeto & \texttt{github.com/sant125/tenantforge} \\
 Grupo da API & \texttt{multitenancy.tenantforge.io} \\
 Versão da API & \texttt{v1alpha1} \\
-Base da árvore de trabalho avaliada & \texttt{94547cd}, com alterações locais \\
 \bottomrule
 \end{tabular}
 \fonte{Elaborado pelos autores.}
@@ -222,28 +215,23 @@ Base da árvore de trabalho avaliada & \texttt{94547cd}, com alterações locais
 \toprule
 \textbf{Parâmetro} & \textbf{Ambiente local} & \textbf{Ambiente gerenciado} \\
 \midrule
-Cenários previstos & C1 a C6 e C8 a C13 & C7 \\
+Cenários avaliados & C1 a C6 e C8 a C13 & C7 \\
 Provisionamento & \textit{kind} 0.32.0 & Amazon EKS \\
-Versão do Kubernetes & v1.36.1, imagem \texttt{kindest/node} & a registrar no Capítulo 7 \\
-Topologia & um nó único, acumulando plano de controle e carga & a registrar no Capítulo 7 \\
-Runtime de contêineres & \texttt{containerd} 2.3.1 & a registrar no Capítulo 7 \\
-\textit{Plugin} de rede & \textit{kindnet}, cuja aplicação de \textit{NetworkPolicy} é verificada a cada execução do cenário C5 & padrão do serviço, a registrar no Capítulo 7 \\
-Capacidade do nó & 16 CPU, 7,1 GiB de memória e limite de 110 \textit{Pods} & definida pelo \textit{NodePool} emitido, a registrar no Capítulo 7 \\
-Karpenter & não instalado & versão e \textit{NodeClass} a registrar no Capítulo 7 \\
-Região & não se aplica & a registrar no Capítulo 7 \\
+Versão do Kubernetes & v1.36.1 (\texttt{kindest/node}) & EKS 1.37, conforme o registro do \texttt{eksctl} \\
+Topologia & Um nó reúne plano de controle e carga & Dois nós antes da carga e três após o provisionamento \\
+Runtime de contêineres & \texttt{containerd} 2.3.1 & Não registrado \\
+Rede & \textit{kindnet}, com aplicação de política verificada em C5 & Componente não registrado \\
+Capacidade & 16 CPU, 7,1 GiB de memória e limite de 110 \textit{Pods} no nó local & Um nó adicional \texttt{t3.medium} em C7 \\
+Karpenter & Ausente & 1.14.4 na configuração do \texttt{eksctl}, com \texttt{EC2NodeClass} na região \texttt{us-east-1} \\
 \bottomrule
 \end{tabular}
 \fonte{Elaborado pelos autores.}
 \end{table}
 
-A revisão da Tabela~\ref{tab:versoes} identifica a base do desenvolvimento.
-A avaliação inicial incluiu alterações locais no reconciliador, na admissão,
-nos testes e nos manifestos. A revisão \texttt{abba6a6} reúne esses arquivos
-e os roteiros em \texttt{test/cenarios}. O executor do GitHub Actions
-compilou essa revisão para C13. Os parâmetros do ambiente gerenciado
-permanecem em aberto nesta versão porque o \textit{cluster} é provisionado no
-momento da execução do cenário C7, e registrar valores antes disso produziria
-informação não verificável.
+A Tabela~\ref{tab:evidencias} identifica as revisões, as imagens e os
+registros disponíveis por grupo de cenários. As versões das ferramentas de
+desenvolvimento da Tabela~\ref{tab:versoes} e as dos componentes instalados
+nos ambientes experimentais têm origens distintas.
 
 \section{Procedimento de avaliação}
 \label{sec:procedimento-avaliacao}
@@ -252,11 +240,10 @@ A avaliação é funcional e baseada em cenários. Cada cenário parte de um est
 inicial conhecido, aplica uma ação e verifica um critério de aceite definido
 antes da execução, conforme a Tabela~\ref{tab:cenarios}.
 
-O registro de cada cenário no Capítulo 7 segue uma estrutura fixa, com cinco
-campos: estado inicial, ação executada, resultado esperado, resultado observado
-e evidência. O campo de evidência identifica o instrumento da
-Tabela~\ref{tab:instrumentos} que sustenta a observação e reproduz o trecho
-relevante da sua saída. O roteiro que agrupa C1 a C4, C6, C8 e C12 repete
+Os roteiros especificam a preparação, a ação e o resultado esperado.
+O Capítulo~\ref{cap:resultados} sintetiza as observações e apresenta exemplos
+de medidas. A Tabela~\ref{tab:evidencias} indica o acesso aos registros
+preservados e identifica as lacunas da documentação experimental. O roteiro que agrupa C1 a C4, C6, C8 e C12 repete
 esses cenários em três \textit{clusters} recriados do zero. C5, C9, C10 e C11
 possuem procedimentos específicos. A escolha de repetir tem motivo: um laço de reconciliação depende de
 ordem de eventos e de tempo de sincronização do \textit{cache}, e uma falha
@@ -404,8 +391,7 @@ verificado do mesmo modo, e é ele que demonstra que a falha era transitória e
 que o pedido continuou sendo reenfileirado.
 
 A Tabela~\ref{tab:rastreabilidade} relaciona cada cenário aos requisitos que ele
-verifica, de modo que nenhum requisito fique sem cenário correspondente e
-nenhum cenário fique sem requisito que justifique sua execução.
+verifica e indica os procedimentos complementares.
 
 \begin{table}[htb]
 \caption{\label{tab:rastreabilidade}Rastreabilidade entre cenários e requisitos}
@@ -419,7 +405,7 @@ C3a & RF07, RNF02 & Recriação de recurso removido \\
 C3b & RF07, RNF02 & Recriação individual por tipo de recurso \\
 C3c & RF13, RNF02 & Restauração de recurso alterado \\
 C4 & RF03 & Tradução do porte em cota \\
-C5 & RF04, RF05, RN06 & Exige \textit{plugin} de rede que aplique política \\
+C5 & RF04, RF05, RN04 & Conexões interna e externa e DNS. A exceção de ingresso do controlador de entrada foi inspecionada no código \\
 C6 & RF08 & Remoção em cascata \\
 C7 & RF11 & Exige provedor com substrato de nuvem \\
 C8 & RF09, RF10 & Parâmetros externos e reconciliação em massa \\
@@ -428,32 +414,37 @@ C10 & RNF06, RNF05 & Permissões da conta de serviço e execução dentro do \te
 C11 & RF14 & Exige o \textit{webhook} registrado e o certificado emitido \\
 C12 & RF12 & Caminho de falha do estado publicado; o caminho favorável é verificado no C1 \\
 C13 & RF15 & Ciclo de vida e escala de uma aplicação \\
+Inspeção & RNF04 & Registros do laço e disponibilidade do ponto de coleta de métricas \\
+API & RNF07 & Teste entre esquemas com instâncias existentes. Avaliação pendente \\
+Inspeção & RNF08 & Vocabulário do pedido mínimo, comparado aos manifestos manuais na Seção~\ref{sec:resultado-comparacao} \\
 \bottomrule
 \end{tabular}
 \fonte{Elaborado pelos autores.}
 \end{table}
 
-Um requisito não tem cenário funcional próprio, e isso precisa ser dito em vez
-de omitido: o RNF04, de observabilidade, é verificado por inspeção direta do
-registro estruturado e do \textit{endpoint} de métricas durante a execução dos
-demais cenários. Todos os demais requisitos funcionais e não funcionais têm ao
-menos um cenário associado na Tabela~\ref{tab:rastreabilidade}.
+O teste previsto para o RNF07 consiste em criar inquilinos sob o esquema
+inicial, instalar o esquema ampliado com um campo opcional e conferir a
+leitura dos objetos, o padrão aplicável e a preservação dos derivados após
+a reconciliação. Os ensaios realizados usaram um único esquema por execução.
 
 \subsection{Comparação com o procedimento manual}
 \label{sec:comparacao-manual}
 
-Os cenários acima demonstram que o artefato funciona, e não que ele é preferível
-ao procedimento manual que substitui. Como a justificativa do trabalho se apoia
-nessa comparação, ela precisa de medida própria, ainda que simples.
+A comparação considera um ambiente de porte \texttt{Medium} e rede
+\texttt{Isolated}, com a cota de 2 CPU e 4 GiB e permissão de ingresso a partir de
+\textit{Namespaces} com o rótulo \texttt{tenantforge.io/ingress} de valor
+\texttt{nginx}. Esse seletor é configurável por argumento do operador. Os dois exemplos estão em \texttt{test/cenarios/comparacao},
+nos arquivos \texttt{manual.yaml} e \texttt{tenant.yaml}. O primeiro descreve
+os três objetos que materializam o ambiente. O segundo contém o pedido que
+aciona a criação desses objetos. A referência de propriedade, o estado e os
+metadados atribuídos pelo servidor ficam fora da comparação.
 
-A medida adotada compara os dois modos de provisionar o mesmo inquilino, com a
-mesma configuração resultante, em três grandezas: a quantidade de objetos que
-alguém precisa escrever, a quantidade de linhas de manifesto correspondente, e o
-tempo entre a submissão do pedido e a existência de todos os recursos
-convergidos. No modo manual, a contagem considera os manifestos de
-\textit{Namespace}, \textit{ResourceQuota} e \textit{NetworkPolicy} escritos à
-mão; no modo com o artefato, o único manifesto do recurso \texttt{Tenant}. A
-comparação é apresentada no Capítulo 7 e tem limite reconhecido: ela mede esforço
-de especificação e tempo de convergência, não qualidade do resultado nem
-probabilidade de erro humano, cuja estimativa exigiria observar várias pessoas
-executando o procedimento.
+Cada documento YAML conta como um objeto. Contam-se as linhas físicas com
+conteúdo, excluindo comentários, linhas vazias e separadores de documentos.
+Para medir o vocabulário, contam-se somente os valores terminais de
+\texttt{spec}: cada escalar, item escalar de lista ou seletor vazio conta uma
+ocorrência, inclusive quando se repete em outra regra. Identificadores de API
+e metadados ficam fora dessa última contagem. Classificam-se como decisões
+sobre primitivos os valores da cota e da política, e como campos de negócio o
+cliente, o porte e o isolamento do pedido. A medida se refere à estrutura da
+especificação nessa configuração.

@@ -7,12 +7,9 @@ alguém executar um passo correto, e que passa a ser responsabilidade do
 \textit{controller}. Os códigos seguem o padrão RF para requisitos funcionais,
 RNF para não funcionais e RN para regras de negócio.
 
-A coluna de situação das tabelas deste capítulo usa os mesmos três valores
-definidos na Seção~\ref{sec:situacao-escopo}: \textit{implementado}, para o que
-está presente no código na revisão identificada na Seção~\ref{sec:ambiente} e
-tem cenário de avaliação no Capítulo 7; \textit{implementado, avaliação
-pendente}, para o que está no código sem evidência de avaliação nesta versão; e
-\textit{planejado}, para o que ainda não existe no código.
+A situação dos requisitos funcionais indica sua implementação no recorte
+descrito. Os critérios dos requisitos não funcionais e as evidências disponíveis
+constam das Tabelas~\ref{tab:rnf} e~\ref{tab:rastreabilidade}.
 
 \section{Requisitos funcionais}
 \label{sec:rf}
@@ -29,13 +26,13 @@ RF03 & Aplicar \textit{ResourceQuota} ao \textit{Namespace} de acordo com o port
 RF04 & Aplicar \textit{NetworkPolicy} restritiva quando o inquilino declarar isolamento de rede. & Implementado \\
 RF05 & Permitir, na política restritiva, o egresso de DNS e o ingresso originado do controlador de entrada do \textit{cluster}. & Implementado \\
 RF06 & Registrar a relação de propriedade entre o \textit{Tenant} e cada recurso derivado por meio de \textit{ownerReference}. & Implementado \\
-RF07 & Recriar automaticamente qualquer recurso derivado que tenha sido removido fora do processo. & Implementado \\
+RF07 & Recriar o \textit{Namespace}, a cota ou a política de um ambiente isolado quando o recurso gerenciado for removido. & Implementado \\
 RF08 & Remover em cascata todos os recursos derivados quando o \textit{Tenant} for excluído. & Implementado \\
 RF09 & Obter parâmetros operacionais a partir de um \textit{ConfigMap} externo, sem exigir nova compilação do \textit{controller}. Abrange os limites de cada porte, os rótulos do \textit{Namespace} e os parâmetros da capacidade dedicada. & Implementado \\
 RF10 & Reconciliar todos os \textit{Tenants} existentes quando o \textit{ConfigMap} de configuração for alterado. & Implementado \\
 RF11 & Provisionar capacidade computacional dedicada ao inquilino quando solicitado no campo \texttt{nodePool}. & Implementado \\
 RF12 & Publicar o estado de cada inquilino em \texttt{status.conditions}, indicando se os recursos derivados estão convergidos. & Implementado \\
-RF13 & Restaurar a especificação declarada de qualquer recurso derivado que tenha sido alterado fora do processo, sobrescrevendo o valor divergente. & Implementado \\
+RF13 & Restaurar os limites da cota e as regras da política de um ambiente isolado após a alteração direta desses campos. & Implementado \\
 RF14 & Injetar, na admissão das cargas do inquilino, o seletor e a tolerância que as direcionam aos nós dedicados a ele. & Implementado \\
 RF15 & Manter imagem, recursos e réplicas de uma aplicação declarada no ambiente do inquilino. & Implementado \\
 \bottomrule
@@ -43,55 +40,23 @@ RF15 & Manter imagem, recursos e réplicas de uma aplicação declarada no ambie
 \fonte{Elaborado pelos autores.}
 \end{table}
 
-Quatro observações sobre a tabela acima.
+O RF07 trata da ausência de um objeto observado (C3a e C3b). O RF13 trata
+da divergência em campos gerenciados de um objeto existente (C3c). Nos dois
+casos, o próprio evento aciona o laço. Um desvio isolado no \textit{NodePool}
+só é examinado quando outro evento provoca a reconciliação do \texttt{Tenant}.
+O RF04 cobre a aplicação da política restritiva. A troca de \texttt{Isolated}
+para \texttt{Open} conserva a política existente e fica fora da convergência
+atendida pelo artefato.
 
-A primeira é a separação entre o RF07 e o RF13, que a versão anterior deste
-trabalho reunia em um único requisito. Recriar um recurso que foi removido e
-restaurar um recurso que foi alterado são comportamentos distintos. No primeiro
-caso, o laço constata ausência e cria; no segundo, encontra o objeto e precisa
-sobrescrever a especificação divergente, o que percorre outro caminho do código
-e pode falhar de forma independente, em especial quando a função de atualização
-preserva campos que deveriam ser substituídos. Os dois têm cenários próprios de
-avaliação, respectivamente C3a e C3b para o RF07 e C3c para o RF13, conforme a
-Tabela~\ref{tab:rastreabilidade}.
+O RF14 se aplica a cargas de inquilinos com capacidade dedicada quando essa
+funcionalidade está habilitada. O \textit{webhook} fornece um direcionamento
+padrão e preserva seletores de inquilino declarados na carga (C11). O RF11
+trata do provisionamento de capacidade, observado no EKS em C7. O RF15 vincula
+a especificação de \texttt{TenantWorkload} à implantação da aplicação (C13).
 
-A segunda é o RF14, que registra o \textit{webhook} de admissão para mutação
-como requisito. Ele integra o escopo declarado na Seção~\ref{sec:delimitacao} e
-estava ausente desta tabela, o que produzia incoerência entre os dois capítulos.
-
-O requisito tem dois limites que precisam ser lidos junto dele. O primeiro é que
-a injeção só ocorre quando o inquilino declara capacidade dedicada e o
-\textit{operator} é executado com essa funcionalidade habilitada. Fora dessas
-condições não existe nó rotulado para atrair a carga, e injetar o seletor a
-deixaria sem nó elegível. O segundo é que a injeção é valor padrão e não
-imposição, de modo que uma carga que já declare o próprio direcionamento passa
-como está, inclusive quando aponta para outro inquilino. Os dois limites têm
-caso de teste correspondente e são avaliados no cenário C11, enquanto o cenário
-C7 permanece responsável pelo provisionamento do nó.
-
-A terceira é o RF11, que esta versão passa a registrar como implementado, e
-não mais como implementado com avaliação pendente. A diferença não é de código,
-e sim de evidência: o cenário C7 foi executado em \textit{cluster} gerenciado
-Amazon EKS e observou o nó efetivamente provisionado, com a marcação e o rótulo
-do inquilino, e a carga agendada nele. O mesmo cenário observou a remoção do nó
-quando o inquilino é excluído, conforme a Seção~\ref{sec:execucao-cenarios}.
-
-A quarta diz respeito aos rótulos aplicados ao \textit{Namespace}, e decorre de
-um defeito encontrado ao conferir o código contra esta tabela. Além do rótulo
-previsto no RF02, o laço aplicava ao \textit{Namespace} o rótulo
-\texttt{istio-injection}, herdado do \textit{cluster} em que o artefato foi
-desenvolvido, que tem uma malha de serviços instalada. Era acoplamento a um
-componente que não integra o recorte do trabalho e que nenhum requisito
-descrevia. O rótulo passou para o \textit{ConfigMap} de parâmetros, junto dos
-demais valores dependentes de ambiente, de modo que o comportamento padrão do
-artefato não pressupõe mais a presença da malha.
-
-Dessa correção decorre uma regra que o RF02 passa a enunciar com precisão: os
-rótulos de identidade do inquilino são sempre impostos pelo laço e não podem ser
-sobrescritos pela parametrização externa, enquanto os rótulos vindos do
-\textit{ConfigMap} são acrescentados ao que já existe no objeto. A ordem entre
-as duas aplicações é o que garante a primeira metade, e a seção seguinte explica
-por que a segunda metade precisa acrescentar em vez de substituir.
+Além dos rótulos operacionais definidos no \textit{ConfigMap}, o laço mantém
+os rótulos de identidade do ambiente e do cliente. Estes têm precedência
+sobre a parametrização externa.
 
 \section{Requisitos não funcionais}
 \label{sec:rnf}
@@ -105,93 +70,23 @@ por que a segunda metade precisa acrescentar em vez de substituir.
 \textbf{Código} & \textbf{Descrição} & \textbf{Critério de verificação} \\
 \midrule
 RNF01 & Idempotência. Reaplicar a mesma especificação não deve produzir escrita nos recursos derivados. & Dois instrumentos independentes concordando, conforme a Seção~\ref{sec:procedimento-avaliacao}: \texttt{metadata.resourceVersion} inalterada em todos os recursos derivados entre duas reconciliações, e registro do laço indicando que a operação de criação ou atualização não efetuou mudança. A saída \texttt{unchanged} de uma reaplicação de manifesto não é aceita como evidência. \\
-RNF02 & Convergência. Um desvio deve ser corrigido sem intervenção humana. & Recurso derivado removido e recurso derivado alterado, com o processo do \textit{controller} em execução, voltam ao estado declarado sem reinício do processo. Cenários C3a, C3b e C3c. \\
-RNF03 & Disponibilidade. A indisponibilidade de uma réplica do \textit{controller} não pode interromper a reconciliação. & Com duas réplicas e eleição de líder habilitada, o encerramento do líder resulta em: aquisição do registro de liderança pela réplica remanescente, registrada no objeto de eleição; retomada da reconciliação, comprovada por um desvio introduzido após o encerramento e corrigido pela nova líder; e ausência de reconciliação concorrente pelas duas réplicas durante a transição. O tempo entre o encerramento e a retomada é registrado. Cenário C9. \\
+RNF02 & Convergência. A exclusão ou edição prevista nos RF07 e RF13 deve acionar a correção automática. & Recurso derivado removido e recurso derivado alterado, com o processo do \textit{controller} em execução, voltam ao estado declarado sem reinício do processo. Cenários C3a, C3b e C3c. \\
+RNF03 & Disponibilidade. O sistema deve retomar automaticamente a reconciliação após a indisponibilidade da réplica líder. & Em C9, com duas réplicas e eleição habilitada, observar a transferência da \textit{Lease} e a correção de um desvio pela nova líder. Registrar o intervalo entre o pedido de encerramento e a observação da correção. \\
 RNF04 & Observabilidade. O comportamento do laço deve ser auditável. & Registro estruturado por reconciliação, identificando o recurso e a operação efetuada, e \textit{endpoint} de métricas disponível em \texttt{/metrics}. Verificado por inspeção durante os demais cenários. \\
 RNF05 & Portabilidade. O núcleo de isolamento lógico não deve depender de um provedor de nuvem específico. & Execução completa dos cenários C1 a C6 e C8 a C12 em \textit{cluster} local provisionado com \textit{kind}, sem componente de provedor instalado. O requisito se aplica ao núcleo, e não à funcionalidade de nós dedicados, que depende do Karpenter e de um \textit{NodeClass} específico do provedor e é avaliada em separado no cenário C7. \\
 RNF06 & Privilégio mínimo. A conta de serviço deve receber as permissões necessárias às operações do laço. & Comparar as chamadas do laço às regras do \textit{ClusterRole}. Em teste com a identidade da conta, confirmar a reconciliação e a recusa de operações alheias ao laço, como remover \textit{Namespace} e ler \textit{Secret}. Verificar o comportamento da conta na implantação pelo C10. \\
-RNF07 & Evolução da API. Acrescentar campos à especificação não deve invalidar instâncias existentes. & Aplicar a \textit{CRD} de uma versão posterior sobre um \textit{cluster} com \texttt{Tenants} já criados e verificar que eles continuam legíveis, que os campos ausentes assumem o valor padrão declarado e que a reconciliação produz o mesmo resultado anterior. A garantia se limita à adição de campos opcionais dentro da versão \texttt{v1alpha1}; remoção de campo, alteração de tipo e mudança de valores aceitos não são cobertas e exigiriam nova versão da API com conversão. \\
-RNF08 & Usabilidade. A especificação deve reduzir o conhecimento exigido sobre os primitivos de isolamento. & O manifesto mínimo de um inquilino não contém nenhum campo cujo preenchimento exija conhecer \textit{ResourceQuota}, \textit{NetworkPolicy} ou seletores de rótulo, e expressa porte de serviço e nível de isolamento em termos de negócio. O critério é de vocabulário da especificação, verificável por inspeção do manifesto. Não se afirma usabilidade por pessoas sem conhecimento de Kubernetes, que depende do ferramental de submissão discutido na Seção~\ref{sec:interface} e exigiria avaliação com esse público. \\
+RNF07 & Evolução da API. Acrescentar campos à especificação não deve invalidar instâncias existentes. & Aplicar a \textit{CRD} de uma versão posterior sobre um \textit{cluster} com \texttt{Tenants} já criados e verificar que eles continuam legíveis, que os campos ausentes assumem o valor padrão declarado e que a reconciliação produz o mesmo resultado anterior. A avaliação está pendente. O critério se limita à adição de campos opcionais dentro da versão \texttt{v1alpha1}; remoção de campo, alteração de tipo e mudança de valores aceitos não são cobertas e exigiriam nova versão da API com conversão. \\
+RNF08 & Vocabulário da especificação. A especificação deve reduzir o conhecimento exigido sobre os primitivos de isolamento. & O manifesto mínimo de um inquilino não contém nenhum campo cujo preenchimento exija conhecer \textit{ResourceQuota}, \textit{NetworkPolicy} ou seletores de rótulo, e expressa porte de serviço e nível de isolamento em termos de negócio. O critério é de vocabulário da especificação, verificável por inspeção do manifesto. Não se afirma usabilidade por pessoas sem conhecimento de Kubernetes, que depende do ferramental de submissão discutido na Seção~\ref{sec:interface} e exigiria avaliação com esse público. \\
 \bottomrule
 \end{tabular}
 \fonte{Elaborado pelos autores.}
 \end{table}
 
-O RNF01 merece registro, porque a exigência de dois instrumentos concordantes
-não é formalidade: ela encontrou uma escrita desnecessária que o primeiro
-instrumento sozinho não revelava.
-
-O laço montava os rótulos do \textit{Namespace} substituindo o mapa inteiro, em
-vez de acrescentar ao que já existia. Ocorre que o servidor de API mantém em
-todo \textit{Namespace} um rótulo próprio,
-\texttt{kubernetes.io/metadata.name}, que o laço descartava a cada passagem.
-Como o mapa devolvido era sempre diferente do persistido, a função de criação ou
-atualização emitia uma escrita a cada reconciliação. O detalhe que importa para
-o método é o seguinte: essa escrita não aparecia em
-\texttt{metadata.resourceVersion}. O servidor repõe o rótulo que o laço havia
-retirado, conclui que o objeto resultante é igual ao armazenado e não incrementa
-a versão. O desvio só se tornou visível no segundo instrumento, o resultado
-devolvido pela operação de escrita, que indicava atualização quando deveria
-indicar ausência de operação.
-
-A correção foi passar a acrescentar os rótulos em vez de substituí-los, o que
-resolve também um segundo problema: substituir o mapa removia rótulos aplicados
-por outros componentes ao mesmo \textit{Namespace}. O caso está registrado aqui
-porque justifica a redação do RNF01: um critério que aceitasse apenas a versão
-do recurso, ou a saída de uma reaplicação de manifesto, teria dado o requisito
-por atendido.
-
-O RNF06 merece registro semelhante, porque a sua verificação encontrou um
-defeito real durante esta revisão, e o percurso até a correção ilustra o
-problema metodológico discutido na Seção~\ref{sec:fora-do-cluster}.
-
-A inspeção estática mostrou que o laço lê o \textit{ConfigMap} de parâmetros e
-escreve \textit{NetworkPolicy} e \textit{ResourceQuota}, enquanto o
-\textit{ClusterRole} gerado a partir dos marcadores declarava regras apenas para
-\texttt{tenants}, \texttt{namespaces} e \texttt{nodepools}. Três recursos usados
-pelo laço estavam ausentes. Em execução fora do \textit{cluster}, com
-credenciais de administração, essa ausência não produz efeito observável: todas
-as reconciliações do desenvolvimento foram bem-sucedidas. Implantado com a conta
-de serviço prevista, o laço receberia recusa por autorização na primeira escrita
-de cota ou política, e o inquilino ficaria com o \textit{Namespace} criado e o
-restante não.
-
-Os marcadores foram corrigidos e o manifesto regenerado. Além dos três recursos
-ausentes, a revisão retirou permissões que o laço não exerce: não há
-\texttt{delete} sobre recurso derivado algum, porque a remoção em cascata é
-executada pelo coletor de lixo do plano de controle com as credenciais dele,
-conforme a Seção~\ref{sec:ownerreferences}, e não há \texttt{patch}, porque a
-função de criação ou atualização escreve com \texttt{update}. O subrecurso de
-estado, que até o RF12 era a única regra declarada sem uso, passou a ser escrito
-a cada reconciliação, e o verbo declarado para ele foi reduzido ao único que o
-laço exerce. Resta uma regra que não corresponde a chamada direta, a do
-subrecurso de \textit{finalizers}: ela existe porque a referência de propriedade
-registrada pelo laço marca o bloqueio da exclusão do proprietário, e o
-controlador de admissão que verifica essa marcação exige permissão de escrita
-naquele subrecurso.
-
-A correção foi então submetida à segunda verificação, que é automatizada e
-passou a integrar o conjunto de testes do projeto: o laço completo é executado
-por um cliente que assume a identidade da conta de serviço, contra um servidor
-de API com autorização habilitada. Para confirmar que o teste de fato detecta o
-que se propõe a detectar, uma regra foi removida deliberadamente do manifesto e
-o teste falhou com a recusa esperada, voltando a passar com a regra restaurada.
-
-Nem isso bastou. A mesma revisão retirou as permissões de listagem e observação
-do recurso de capacidade dedicada, sob o argumento de que o laço não o observa
-por roteamento de eventos, e o argumento estava errado: o cliente apoiado no
-\textit{cache} inicia um \textit{informer} na primeira leitura de qualquer tipo,
-e um \textit{informer} precisa listar e observar. Sem essas permissões a leitura
-não falha, ela bloqueia, e a reconciliação para no meio sem sinal algum. O
-defeito atravessou a execução fora do \textit{cluster}, que usa credenciais de
-administração, e também os dois testes automatizados, porque ambos exercitam
-clientes que não passam pelo \textit{cache}. Ele só apareceu com o artefato
-implantado, no cenário C10, e está relatado na Seção~7.3.
-
-A terceira verificação, portanto, não é redundância das duas primeiras: ela
-cobre uma classe de falha que as outras não alcançam. É essa a diferença entre
-inspecionar regras, verificá-las com um cliente de teste e exercitá-las na
-modalidade em que o artefato de fato executa.
+Em C2, a ausência de escrita é conferida pela versão armazenada e pelo
+resultado registrado pela operação de reconciliação. Em C10, o uso do cliente
+do \textit{Manager} sob a identidade da conta de serviço exercita também as
+permissões de leitura do \textit{cache}. A Seção~\ref{sec:defeitos} descreve
+os defeitos que esses procedimentos revelaram.
 
 \section{Regras de negócio}
 \label{sec:rn}
@@ -213,8 +108,8 @@ atribuiria ao domínio uma decisão que não é dele.
 RN01 & O identificador do cliente deve respeitar o formato de nome de recurso do Kubernetes, com no máximo 63 caracteres e apenas letras minúsculas, dígitos e hífen, não podendo iniciar nem terminar por hífen. \\
 RN02 & O porte do inquilino é restrito aos valores \texttt{Small}, \texttt{Medium} e \texttt{Large}. Cada valor corresponde a um conjunto de limites agregados, definido no \textit{ConfigMap} de parâmetros e não na especificação do inquilino. Um porte sem limites definidos interrompe a reconciliação com erro. \\
 RN03 & O nível de isolamento de rede é restrito aos valores \texttt{Open} e \texttt{Isolated}. \\
-RN04 & No nível \texttt{Isolated}, o tráfego permitido se limita ao interior do próprio \textit{Namespace}, ao egresso de DNS e ao ingresso vindo do controlador de entrada identificado por par de rótulo e valor configurável. \\
-RN05 & No nível \texttt{Open}, nenhuma política de rede é criada, e o tráfego permanece sujeito apenas ao comportamento padrão do \textit{cluster}, que é permitir toda comunicação entre \textit{Pods}. \\
+RN04 & No nível \texttt{Isolated}, o tráfego permitido se limita ao interior do próprio \textit{Namespace}, ao egresso UDP na porta 53 para destinos IPv4 e ao ingresso vindo do controlador de entrada identificado por par de rótulo e valor configurável. \\
+RN05 & Na criação de um ambiente \texttt{Open}, o TenantForge dispensa a política restritiva. O tráfego depende das demais políticas aplicáveis. Alterar um ambiente de \texttt{Isolated} para \texttt{Open} conserva a política já criada. \\
 RN06 & O \textit{Namespace} do inquilino recebe o mesmo nome do recurso \textit{Tenant}, o que garante unicidade dentro do \textit{cluster}. \\
 RN07 & Um inquilino cujo porte seja alterado tem apenas a cota ajustada, e os demais recursos derivados permanecem inalterados, de modo que a mudança de porte não interrompe as cargas em execução. \\
 \bottomrule
@@ -237,11 +132,7 @@ RN07 & Um inquilino cujo porte seja alterado tem apenas a cota ajustada, e os de
 \end{table}
 
 Os valores da Tabela~\ref{tab:portes} são os da configuração distribuída junto
-do artefato, e não constantes do \textit{controller}. Eles vêm do
-\textit{ConfigMap} de parâmetros, no mesmo lugar em que estão os demais valores
-que dependem da capacidade do \textit{cluster}, o que resolve uma ambiguidade da
-versão anterior deste trabalho, em que a RN02 falava em pares fixos enquanto
-outros trechos indicavam parametrização externa.
+do artefato, e não constantes do \textit{controller}. A administração define esses limites no \textit{ConfigMap} de parâmetros.
 
 A divisão que resulta disso é a que sustenta o recorte da abstração, e convém
 enunciá-la. O conjunto de portes declaráveis permanece fixo no esquema da
@@ -283,12 +174,8 @@ descreve o comportamento esperado quando a entrada ou o ambiente não atende às
 condições pressupostas, e indica em que camada cada situação é tratada: pela
 plataforma, pelo esquema da \textit{CRD} ou pelo próprio laço.
 
-Duas delas eram, até esta revisão, pendências conhecidas, e estão discutidas
-logo após a tabela porque o raciocínio que levou à correção vale mais do que a
-linha resumida. Um princípio as atravessa: diante de configuração ausente ou
-ambígua, o laço interrompe a reconciliação com erro visível, em vez de aplicar
-um valor padrão implícito ou de agir sobre um objeto cuja propriedade não lhe
-pertence.
+Diante de configuração ausente ou de propriedade ambígua, o laço registra a
+falha no estado do inquilino.
 
 \begin{table}[htb]
 \caption{\label{tab:excecoes}Comportamento esperado em situações de exceção}
@@ -312,61 +199,11 @@ Capacidade dedicada solicitada com \textit{NodeClass} não configurado & O laço
 \fonte{Elaborado pelos autores.}
 \end{table}
 
-Duas dessas linhas correspondem a defeitos corrigidos durante esta revisão, e
-convém registrar o raciocínio, porque em ambos a decisão anterior era defensável
-pela metade.
-
-A primeira é o comportamento na ausência do \textit{ConfigMap}. Encerrar a
-reconciliação sem aplicar valores padrão silenciosamente sempre foi a decisão
-correta, porque um padrão implícito produziria inquilinos com configuração
-diferente da pretendida sem que nada o indicasse. O erro estava em encerrar
-devolvendo sucesso: um \textit{ConfigMap} removido por engano paralisava a
-reconciliação de todos os inquilinos, e nada voltava a acontecer até que alguém
-alterasse um \texttt{Tenant} ou recriasse o objeto. Como o \textit{controller}
-observa o \textit{ConfigMap}, a recriação dispara a reconciliação de todos, o
-que limitava o alcance do problema, mas o intervalo entre a remoção e a
-recriação ficava sem cobertura e sem sinal. O laço passou a devolver falha nesse
-caminho, de modo que o pedido é reenfileirado com atraso progressivo, a causa
-fica visível nas métricas de erro e, com o RF12, no próprio inquilino.
-
-A segunda é a adoção de \textit{Namespace} preexistente. O comportamento
-decorria de a função de criação ou atualização não distinguir um objeto que ela
-mesma criou de um que já existia, e a consequência era severa: criar um
-\texttt{Tenant} com o nome de um \textit{Namespace} de produção transferiria a
-propriedade desse \textit{Namespace} ao inquilino, e a exclusão posterior do
-\texttt{Tenant} levaria junto tudo que ele contém. O laço passou a recusar a
-adoção quando o \textit{Namespace} existente não traz o rótulo de identidade do
-inquilino, devolvendo falha com a mensagem que indica como adotá-lo de forma
-deliberada. A adoção continua possível, portanto, mas deixou de ser automática:
-ela exige um ato explícito de quem administra o \textit{cluster}.
-
 \subsection{Identidade do inquilino: metadata.name e spec.clientName}
 \label{sec:identidade}
 
-A especificação do recurso tem dois campos relacionados à identidade do
-inquilino, e a relação entre eles precisa ser enunciada porque hoje é ambígua.
-
-O \texttt{metadata.name} é o nome do objeto \texttt{Tenant} na API. É ele que
-nomeia o \textit{Namespace}, conforme a RN06, é ele que o servidor de API valida
-e é ele que garante unicidade, uma vez que dois objetos de escopo de
-\textit{cluster} não podem ter o mesmo nome.
-
-O \texttt{spec.clientName} descreve a qual cliente o inquilino pertence. Ele era,
-até esta revisão, um campo obrigatório sem efeito: o laço não o utilizava, e
-nenhum recurso derivado era nomeado ou rotulado a partir dele. Manter um campo
-obrigatório que não produz consequência é inconsistência de projeto, porque
-quem preenche a especificação não tem como saber que aquele valor não faz nada.
-
-Havia dois caminhos. O primeiro era torná-lo opcional, assumindo que o nome do
-objeto já identifica o inquilino. O segundo era dar-lhe o efeito que a intenção
-original supunha. Adotou-se o segundo: o laço passou a gravar o rótulo
-\texttt{tenantforge.io/client} em todos os recursos derivados, ao lado do rótulo
-de identidade do inquilino. A consequência prática é que inquilinos distintos do
-mesmo cliente, como os ambientes de produção e de homologação, passam a ser
-selecionáveis em conjunto por esse rótulo, mantendo cada um o seu
-\texttt{metadata.name} e o seu \textit{Namespace}.
-
-Os dois campos permanecem, portanto, com papéis distintos e agora ambos
-observáveis: o \texttt{metadata.name} é a identidade técnica, que nomeia o
-\textit{Namespace} e garante unicidade, e o \texttt{spec.clientName} é a
-identidade de negócio, que agrupa.
+Pela RN06, \texttt{metadata.name} nomeia o ambiente e o respectivo
+\textit{Namespace}. O rótulo \texttt{tenantforge.io/client} recebe o valor de
+\texttt{spec.clientName} nos objetos gerenciados pelo reconciliador de
+\texttt{Tenant}. O rótulo permite selecionar em conjunto ambientes distintos
+de um cliente, como produção e homologação.

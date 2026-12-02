@@ -65,7 +65,7 @@ atual, de forma repetida, e por isso se recupera sozinho de eventos perdidos. O
 Kubernetes é \textit{level-triggered}, e a consequência aparece na assinatura do
 método que todo \textit{controller} implementa:
 
-\begin{lstlisting}[basicstyle=\ttfamily\small, frame=single, captionpos=b, caption={Assinatura do metodo de reconciliacao}, label={lst:reconcile}]
+\begin{lstlisting}[basicstyle=\ttfamily\small, frame=single, captionpos=t, caption={Assinatura do método de reconciliação}, label={lst:reconcile}]
 func (r *TenantReconciler) Reconcile(ctx context.Context,
         req ctrl.Request) (ctrl.Result, error)
 \end{lstlisting}

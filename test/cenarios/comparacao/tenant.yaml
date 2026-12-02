@@ -1,0 +1,8 @@
+apiVersion: multitenancy.tenantforge.io/v1alpha1
+kind: Tenant
+metadata:
+  name: cliente-exemplo
+spec:
+  clientName: cliente-exemplo
+  tier: Medium
+  networkIsolation: Isolated

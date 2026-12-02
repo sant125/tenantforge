@@ -1,0 +1,18 @@
+########## C5 ##########
+=== preparando o cluster ===
+  plugin de rede: docker.io/kindest/kindnetd:v20260528-9350166c
+=== conferindo se o plugin de rede aplica NetworkPolicy ===
+  sem politica: ok | com politica que nega tudo: bloqueado
+  confirmado: o plugin aplica NetworkPolicy
+  arranjo: servidor=10.244.0.7 servicos-clusterip=funcionam
+
+=== C5 ===
+estado inicial: inquilino em Open, sem politica de rede
+  linha de base: de outro Namespace=ok | do proprio Namespace=ok | resolucao de nomes=ok
+  acao: declarar isolamento de rede no mesmo inquilino
+  politica criada: ["Ingress","Egress"]
+  resultado observado: de outro Namespace=bloqueado | do proprio Namespace=ok | resolucao de nomes=ok
+  resultado esperado pela RN06: bloqueado | ok | ok
+  ACEITO
+
+cenarios recusados: 0

@@ -52,6 +52,8 @@ def pPr(**kw):
         partes.append("<w:pageBreakBefore/>")
     if kw.get("manter"):
         partes.append("<w:keepNext/>")
+    if kw.get("linhas_juntas"):
+        partes.append("<w:keepLines/>")
     partes.append('<w:spacing w:before="%d" w:after="%d" w:line="%d" w:lineRule="auto"/>'
                   % (kw.get("antes", 0), kw.get("depois", 0), kw.get("linha", LINHA_15)))
     # sempre explicito, mesmo zerado: Compact herda de BodyText, e sem isto
@@ -82,7 +84,8 @@ ESTILOS = {
     "ImageCaption":   (pPr(jc="left", depois=120, linha=240), rPr(tam=20)),
     "TableCaption":   (pPr(jc="left", depois=120, linha=240), rPr(tam=20)),
     "Bibliography":   (pPr(jc="left", depois=240, linha=240), rPr()),
-    "SourceCode":     (pPr(jc="left", linha=240), rPr(tam=20, mono=True)),
+    "SourceCode":     (pPr(jc="left", linha=240, linhas_juntas=True), rPr(tam=20, mono=True)),
+    "CodeCaption":    (pPr(jc="left", depois=120, linha=240, manter=True), rPr(tam=20)),
     "Author":         (pPr(jc="center"), rPr()),
     "Title":          (pPr(jc="center", depois=240), rPr(negrito=True)),
 }

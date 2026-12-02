@@ -169,12 +169,12 @@ read -r iso_fora iso_dentro iso_dns <<< "$(mede)"
 printf '  politica criada: %s\n' "$pol"
 printf '  resultado observado: de outro Namespace=%s | do proprio Namespace=%s | resolucao de nomes=%s\n' \
   "$iso_fora" "$iso_dentro" "$iso_dns"
-printf '  resultado esperado pela RN06: bloqueado | ok | ok\n'
+printf '  resultado esperado pela RN04: bloqueado | ok | ok\n'
 
 if [ "$iso_fora" = bloqueado ] && [ "$iso_dentro" = ok ] && [ "$iso_dns" = ok ]; then
   echo "  ACEITO"
 else
-  echo "  RECUSADO: o comportamento observado difere do declarado na RN06"
+  echo "  RECUSADO: o comportamento observado difere do declarado na RN04"
   falhas=$((falhas+1))
 fi
 

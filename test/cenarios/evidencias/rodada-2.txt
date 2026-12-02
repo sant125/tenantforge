@@ -1,0 +1,74 @@
+
+######## RODADA 2 de 3 ########
+cluster: v1.36.1
+no: tf-eval-control-plane v1.36.1
+revisao do codigo: 94547cd (arvore com alteracoes nao commitadas)
+plugin de rede: kindnet (padrao do kind, sem suporte a NetworkPolicy)
+
+=== C1 ===
+estado inicial: CRD instalada, ConfigMap presente, nenhum Tenant
+  acao: criar Tenant 'acme' porte Medium com isolamento Isolated
+  esperado: Namespace, cota e politica criados, cada um com ownerReference para o Tenant
+  observado: ns dono=Tenant/acme rotulo=acme cliente=acme | cota cpu=2 mem=4Gi | condicao Available=True
+  ACEITO
+
+=== C2 ===
+estado inicial: Tenant acme convergido
+  acao: reaplicar o mesmo manifesto e forcar uma reconciliacao
+  esperado: nenhuma escrita efetiva, pelos dois instrumentos do RNF01
+  observado: resourceVersion ns 555->555 cota 560->560 netpol 558->558
+  observado: resultados registrados pelo laco: "Result": "unchanged"
+  ACEITO
+
+=== C3a ===
+estado inicial: Tenant convergido, controller em execucao
+  acao: remover o Namespace
+  esperado: Namespace recriado sem reinicio do processo
+  observado: uid antes=d2e21adf-9b79-4631-a6fc-cbc5ad173313 depois=cec6a355-a9d1-4863-acc8-bfd228bbf82a (objeto novo = recriacao)
+  ACEITO
+
+=== C3b ===
+estado inicial: Tenant convergido
+  acao: remover cota e politica individualmente, mantendo o Namespace
+  esperado: cada recurso recriado, sem afetar os demais
+  observado: cota e politica recriadas; resourceVersion do Namespace 592->592
+  ACEITO
+
+=== C3c ===
+estado inicial: Tenant convergido
+  acao: alterar cota e politica sem remove-las
+  esperado: especificacao de cada recurso restaurada ao estado declarado
+  observado: cota cpu restaurada para 2; politica policyTypes=["Ingress","Egress"]
+  ACEITO
+
+=== C4 ===
+estado inicial: Tenant porte Medium convergido
+  acao: alterar o porte para Large
+  esperado: cota convergida para os novos limites, demais recursos inalterados
+  observado: cota cpu=4 mem=8Gi | netpol 612->612 | ns 592->592
+  ACEITO
+
+=== C8 ===
+estado inicial: dois Tenants convergidos
+  acao: alterar os limites do porte no ConfigMap de parametros
+  esperado: todos os Tenants reconciliados com os novos parametros, sem reinicio
+  observado: acme e beta convergiram para cpu=6 apos a alteracao do ConfigMap
+  ACEITO
+
+=== C12 ===
+estado inicial: Tenant convergido, com condicao favoravel publicada
+  acao: remover o ConfigMap de parametros e depois recria-lo
+  esperado: condicao desfavoravel com motivo, nenhum recurso alterado, e retomada apos recriar
+  observado: condicao True->False motivo=ConfigMapIndisponivel transicao 2026-11-28T18:11:39Z->2026-11-28T18:11:44Z | cota 647->647
+  ACEITO
+  retomada: condicao voltou a True apos recriar o ConfigMap
+
+=== C6 ===
+estado inicial: Tenants convergidos
+  acao: remover o Tenant acme
+  esperado: recursos derivados efetivamente removidos pelo coletor de lixo
+  observado: Namespace e derivados removidos em 6s; objetos restantes no namespace: 0
+  ACEITO
+
+===================================
+cenarios recusados: 0

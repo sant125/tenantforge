@@ -24,20 +24,26 @@ O alcance dessa resposta é o isolamento lógico entre equipes que compartilham
 um plano de controle. A aplicação das políticas depende do componente de rede,
 e a autorização de pessoas para operar cada ambiente depende dos vínculos de
 RBAC mantidos pela administração. O direcionamento de cargas para capacidade
-dedicada foi observado na admissão. A criação efetiva de nós pelo provedor
-permanece uma questão experimental em aberto no cenário C7. Para cargas
+dedicada foi observado na admissão. No ensaio C7 em EKS,
+o Karpenter provisionou um nó dedicado para a carga e o total de nós retornou
+ao valor inicial após a remoção do inquilino. Para cargas
 declaradas por \texttt{TenantWorkload}, C13 confirmou o ciclo até a execução:
 o mesmo \textit{Deployment} voltou a ter duas réplicas prontas após uma
 alteração externa para zero. A remoção do pedido encerrou a implantação e
 preservou o ambiente do inquilino.
 
+A correção disparada pelo desvio alcança os recursos observados. No caso do
+\textit{NodePool}, a correção de um desvio isolado depende de outra
+reconciliação do inquilino. A transição de \texttt{Isolated} para \texttt{Open}
+também permanece parcial: a política restritiva existente continua em vigor.
+A compatibilidade de instâncias entre esquemas sucessivos (RNF07) permanece
+sem ensaio.
+
 \section{Trabalhos futuros}
 \label{sec:trabalhos-futuros}
 
-A primeira extensão da avaliação consiste em executar C7 com o Karpenter e
-registrar a cadeia completa entre o pedido, o nó criado e o \textit{Pod}
-agendado. Uma segunda investigação pode observar pessoas do público-alvo
-provisionando o mesmo ambiente das duas formas. Tempo de conclusão, pedidos
+Uma investigação com pessoas do público-alvo pode comparar o provisionamento
+do mesmo ambiente pelas duas interfaces. Tempo de conclusão, pedidos
 de auxílio e erros de configuração permitiriam avaliar a facilidade de uso
 que a comparação de manifestos apenas sugere.
 
@@ -49,8 +55,7 @@ de isolamento ou um conjunto de nós dedicados que ainda hospeda cargas.
 Esses casos exigem critérios de aceite para a transição e para o destino
 dos recursos já existentes.
 
-A oferta de uma interface de solicitação, a geração de vínculos de RBAC e
-a validação de declarações de agendamento ampliariam o conjunto de tarefas
+A geração de vínculos de RBAC e a validação de declarações de agendamento ampliariam o conjunto de tarefas
 que a plataforma pode assumir. A exposição por controlador de entrada
 dedicado e a distribuição da capacidade do servidor de API por porte tratam
 outras dimensões de compartilhamento. Um estudo dirigido a inquilinos

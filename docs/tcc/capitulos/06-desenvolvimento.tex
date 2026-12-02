@@ -21,8 +21,8 @@ booleano opcional \texttt{nodePool} registra o pedido de capacidade dedicada.
 Os valores admitidos constam da Tabela~\ref{tab:campos}.
 
 O \texttt{Tenant} tem escopo de \textit{cluster}. Assim pode ser proprietário
-tanto de um \textit{Namespace} quanto de objetos que residem dentro dele. O
-solicitante escreve a intenção em \texttt{spec}. O \textit{controller} publica
+tanto de um \textit{Namespace} quanto de objetos que residem dentro dele. A
+administração registra a intenção solicitada em \texttt{spec}. O \textit{controller} publica
 o resultado da última tentativa no subrecurso \texttt{status}. Essa separação
 permite conceder à conta de serviço permissão de atualizar o estado sem lhe
 conceder permissão para alterar o pedido do cliente.
@@ -33,7 +33,7 @@ conceder permissão para alterar o pedido do cliente.
 O projeto usa a estrutura do Kubebuilder \cite{kubebuilder}. Os tipos em
 \texttt{api/v1alpha1} definem o contrato usado para gerar o esquema da CRD.
 O ponto de entrada em \texttt{cmd/main.go} registra os tipos, configura o
-\textit{Manager} e associa a ele dois componentes. O reconciliador, em
+\textit{Manager} e associa a ele os reconciliadores de \texttt{Tenant} e de \texttt{TenantWorkload} e o servidor de admissão. Cada reconciliador, em
 \texttt{internal/controller}, atua sobre recursos já registrados na API. O
 \textit{webhook}, em \texttt{internal/webhook}, atua durante a criação de um
 \textit{Pod}, antes da persistência. Os manifestos em \texttt{config} reúnem
@@ -117,7 +117,7 @@ pede nós dedicados, o reconciliador emite um \texttt{NodePool} do Karpenter
 \texttt{NoSchedule} com a mesma chave e valor. A configuração identifica a
 classe do provedor e pode restringir tipos de instância e quantidade de nós.
 O modelo solicita capacidade sob demanda. A criação do nó e o agendamento da
-carga envolvem o provedor e o escalonador, etapas previstas em C7.
+carga envolvem o provedor e o escalonador, etapas observadas em C7.
 
 O \textit{webhook} registrado para criação de \textit{Pods} consulta o
 \texttt{Tenant} de mesmo nome que o \textit{Namespace} do pedido. A leitura
@@ -203,7 +203,7 @@ A geração observada vincula a resposta à versão da intenção lida pelo laç
 A função auxiliar compara a condição com a entrada já armazenada, e o
 resultado dessa comparação decide se haverá uma chamada de escrita à API.
 
-\begin{verbatim}
+\begin{lstlisting}[basicstyle=\ttfamily\small, frame=single, captionpos=t, caption={Publicação da condição do inquilino}, label={lst:condicao}]
 mudou := meta.SetStatusCondition(&tenant.Status.Conditions,
     metav1.Condition{
         Type:               CondicaoDisponivel,
@@ -216,4 +216,4 @@ if !mudou {
     return nil
 }
 return r.Status().Update(ctx, tenant)
-\end{verbatim}
+\end{lstlisting}

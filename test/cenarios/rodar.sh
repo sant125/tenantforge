@@ -51,7 +51,7 @@ for n in $(seq 1 "$RODADAS"); do
     echo "cluster: $($K version -o json | python3 -c 'import sys,json; print(json.load(sys.stdin)["serverVersion"]["gitVersion"])')"
     echo "no: $($K get nodes --no-headers | awk '{print $1" "$5}')"
     echo "revisao do codigo: $(git rev-parse --short HEAD)$(git diff --quiet || echo ' (arvore com alteracoes nao commitadas)')"
-    echo "plugin de rede: kindnet (padrao do kind, sem suporte a NetworkPolicy)"
+    echo "plugin de rede: kindnet (a aplicacao de NetworkPolicy e verificada em C5)"
   } | tee -a "$rel"
 
   make install >/dev/null 2>&1

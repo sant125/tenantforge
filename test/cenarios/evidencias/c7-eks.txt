@@ -1,0 +1,33 @@
+Trechos de eks-create.log (eksctl)
+2026-11-30 21:40:58 [ℹ]  eksctl version 0.232.0
+2026-11-30 21:40:58 [ℹ]  using region us-east-1
+2026-11-30 21:40:59 [ℹ]  using Kubernetes version 1.37
+2026-11-30 22:02:01 [✔]  EKS cluster "tf-c7" in "us-east-1" region is ready
+
+Trecho da configuração usada pelo eksctl (c7-cluster.yaml)
+karpenter:
+  version: "1.14.4"
+
+Saída de c7-saida.txt (nome interno do nó omitido)
+=== preparando ===
+  EC2NodeClass pronto, papel eksctl-KarpenterNodeRole-tf-c7
+  nos antes do cenario: 2
+
+=== C7 ===
+estado inicial: cluster gerenciado com Karpenter instalado
+  acao: criar Tenant com capacidade dedicada e submeter carga a ele
+  esperado: NodePool criado, no provisionado com a marcacao e o rotulo do inquilino, e carga agendada nesse no
+  NodePool emitido: marcacao tenantforge.io/tenant=dedicado, rotulo do no dedicado
+  aguardando o Karpenter provisionar o no
+  resultado observado: no [nome interno omitido] (t3.medium) provisionado, rotulo=dedicado marcacao=dedicado
+  carga em execucao nesse no; total de nos 2 -> 3
+  ACEITO
+
+=== C7, cascata da capacidade ===
+  acao: remover o Tenant
+  esperado: NodePool removido por ownerReference e no desprovisionado pelo Karpenter
+  NodePool removido pela cascata
+  no desprovisionado; total de nos de volta a 2
+  ACEITO
+
+cenarios recusados: 0

@@ -10,19 +10,10 @@ modelagem de dados e a interface.
 \section{Fronteira do sistema e atores}
 \label{sec:atores}
 
-A delimitação da fronteira precede a identificação dos atores, porque é ela que
-define quem é externo. O sistema modelado é o TenantForge: a
-\textit{CustomResourceDefinition} que registra o tipo \texttt{Tenant} na API e o
-processo do \textit{controller} que reconcilia as instâncias desse tipo. O
-\textit{Reconciler}, o \textit{cache} e o \textit{Manager} são componentes
-internos desse sistema e aparecem na arquitetura da
-Seção~\ref{sec:arquitetura}, não entre os atores.
-
-A versão anterior deste trabalho listava o \textit{controller} TenantForge como
-ator de sistema, o que é incorreto: um ator é uma entidade externa que interage
-com o sistema, e o \textit{controller} é o próprio sistema. A correção importa
-porque a classificação anterior tornava invisível a fronteira, fazendo o sistema
-aparecer como participante de seus próprios casos de uso.
+O TenantForge compreende as definições de \texttt{Tenant} e
+\texttt{TenantWorkload}, seus reconciliadores, o \textit{webhook} de admissão
+e a interface de preenchimento. O \textit{Manager} e o \textit{cache} são
+componentes internos. Os atores são entidades externas que interagem com eles.
 
 A Tabela~\ref{tab:atores} relaciona os atores, separados por tipo. Os atores
 primários iniciam casos de uso. O ator secundário não inicia nada: ele é
@@ -35,8 +26,8 @@ pertence ao plano de controle do \textit{cluster} e não ao artefato.
 \toprule
 \textbf{Ator} & \textbf{Tipo} & \textbf{Papel} \\
 \midrule
-Engenheiro de plataforma & Primário & Instala o \textit{operator} no \textit{cluster}, mantém o \textit{ConfigMap} de parâmetros, define os limites associados a cada porte e cria os vínculos de RBAC descritos na Seção~\ref{sec:rbac-fora}. \\
-Time solicitante & Primário & Declara, altera e remove inquilinos por meio do manifesto do recurso \textit{Tenant}, e consulta o estado deles. Não precisa conhecer os primitivos que serão gerados. \\
+Engenheiro de plataforma & Primário & Instala o \textit{operator} no \textit{cluster}, mantém o \textit{ConfigMap} de parâmetros, define os limites associados a cada porte, aplica, altera e remove o \texttt{Tenant} a pedido da equipe e cria os vínculos de RBAC descritos na Seção~\ref{sec:rbac-fora}. \\
+Time solicitante & Primário & Solicita o ambiente à administração e gerencia suas aplicações por meio de \texttt{TenantWorkload} no \textit{Namespace} autorizado. \\
 API do Kubernetes & Secundário & Persiste os objetos, valida a escrita contra o esquema da \textit{CRD}, notifica o sistema sobre alterações nos recursos observados e executa a remoção em cascata por meio do \textit{controller} de coleta de lixo. \\
 \bottomrule
 \end{tabular}
@@ -54,24 +45,25 @@ API do Kubernetes & Secundário & Persiste os objetos, valida a escrita contra o
   uc/.style={draw, ellipse, align=center, font=\scriptsize, minimum width=29mm, inner sep=2pt},
   >=Latex
 ]
-  \node[ator] (solicitante) at (0,-0.7) {Time\\solicitante};
-  \node[ator] (plataforma) at (0,-5.0) {Engenheiro de\\plataforma};
+  \node[ator] (solicitante) at (0,-7.7) {Time\\solicitante};
+  \node[ator] (plataforma) at (0,-1.6) {Engenheiro de\\plataforma};
   \node[ator] (api) at (10.9,-2.9) {API do\\Kubernetes};
 
-  \node[uc] (uc1) at (5.4,0.7)  {UC01 Solicitar inquilino};
+  \node[uc] (uc1) at (5.4,0.7)  {UC01 Registrar inquilino};
   \node[uc] (uc2) at (5.4,-0.7) {UC02 Alterar porte};
   \node[uc] (uc3) at (5.4,-2.1) {UC03 Remover inquilino};
   \node[uc] (uc4) at (5.4,-3.5) {UC04 Consultar estado};
-  \node[uc] (uc5) at (5.4,-4.9) {UC05 Ajustar parametrizacao};
+  \node[uc] (uc5) at (5.4,-4.9) {UC05 Ajustar parametrização};
   \node[uc] (uc6) at (5.4,-6.3) {UC06 Reconciliar desvio};
 
-  \node[draw, dashed, rounded corners, fit=(uc1)(uc2)(uc3)(uc4)(uc5)(uc6),
+  \node[uc] (uc7) at (5.4,-7.7) {UC07 Gerenciar aplicação};
+  \node[draw, dashed, rounded corners, fit=(uc1)(uc2)(uc3)(uc4)(uc5)(uc6)(uc7),
         inner sep=5mm, label={[font=\scriptsize]above:TenantForge}] (sis) {};
 
-  \draw (solicitante) -- (uc1);
-  \draw (solicitante) -- (uc2);
-  \draw (solicitante) -- (uc3);
-  \draw (solicitante) -- (uc4);
+  \draw (solicitante) -- (uc7);
+  \draw (plataforma) -- (uc1);
+  \draw (plataforma) -- (uc2);
+  \draw (plataforma) -- (uc3);
   \draw (plataforma) -- (uc4);
   \draw (plataforma) -- (uc5);
   \draw (api) -- (uc1);
@@ -94,31 +86,21 @@ diagrama.
 \toprule
 \textbf{Código} & \textbf{Nome} & \textbf{Pré-condição} & \textbf{Pós-condição} \\
 \midrule
-UC01 & Solicitar inquilino & \textit{CRD} instalada, \textit{operator} em execução e \textit{ConfigMap} de parâmetros presente. & \textit{Namespace} e cota do porte declarado criados e vinculados ao \texttt{Tenant}. A política de rede restritiva é criada somente quando o nível de isolamento declarado for \texttt{Isolated}; no nível \texttt{Open} nenhuma política é criada, conforme a RN05. \\
+UC01 & Registrar inquilino & \textit{CRD} instalada, \textit{operator} em execução e \textit{ConfigMap} de parâmetros presente. & \textit{Namespace} e cota do porte declarado criados e vinculados ao \texttt{Tenant}. A política de rede restritiva é criada somente quando o nível de isolamento declarado for \texttt{Isolated}; no nível \texttt{Open} nenhuma política é criada, conforme a RN05. \\
 UC02 & Alterar porte & Inquilino existente. & Cota ajustada ao novo porte, demais recursos preservados. \\
 UC03 & Remover inquilino & Inquilino existente. & Requisição de exclusão aceita e recursos derivados removidos em cascata pelo \textit{controller} de coleta de lixo, de forma assíncrona. \\
-UC04 & Consultar estado & Inquilino existente. & Especificação declarada e estado dos recursos derivados retornados ao solicitante, nos termos descritos abaixo. \\
+UC04 & Consultar estado & Inquilino existente. & Especificação declarada e estado dos recursos derivados disponíveis à administração, nos termos descritos abaixo. \\
 UC05 & Ajustar parametrização & \textit{ConfigMap} de configuração presente. & Todos os inquilinos reconciliados com os novos parâmetros. \\
-UC06 & Reconciliar desvio & Recurso derivado alterado ou removido fora do processo, com o \textit{operator} em execução. & Recurso restaurado ao estado declarado. \\
+UC06 & Reconciliar desvio & Recurso gerenciado nos termos de RF07 ou RF13 alterado ou removido, com o \textit{operator} em execução. & Recurso restaurado ao estado declarado. \\
+UC07 & Gerenciar aplicação & Ambiente existente e equipe autorizada no próprio \textit{Namespace}. & \textit{Deployment} acompanha o pedido de \texttt{TenantWorkload}. A exclusão do pedido remove a implantação (C13). \\
 \bottomrule
 \end{tabular}
 \fonte{Elaborado pelos autores.}
 \end{table}
 
-O UC04 merece esclarecimento, porque a forma como ele é atendido mudou nesta
-revisão e isso toca o objetivo do trabalho. Antes do RF12, consultar um
-inquilino devolvia apenas a especificação declarada e os metadados do objeto
-\texttt{Tenant}, e verificar se os recursos derivados estavam convergidos exigia
-consultá-los individualmente, com uma consulta por tipo de recurso. Isso
-funcionava, mas devolvia a quem pediu o ambiente justamente o vocabulário de
-primitivos que a abstração pretende poupar: para saber se o inquilino estava em
-ordem, era preciso saber quais objetos procurar.
-
-Com o RF12 implementado, o laço publica em \texttt{status.conditions} uma
-condição do tipo \texttt{Available}, com o resultado da última reconciliação e,
-quando ela falha, o motivo e a mensagem correspondentes. A pós-condição do UC04
-passa a ser cumprida por leitura do próprio \texttt{Tenant}, que é a forma
-coerente com o objetivo do trabalho. O campo \texttt{observedGeneration} da
+No UC04, a administração lê a condição \texttt{Available} no próprio
+\texttt{Tenant}. Ela informa o resultado da última reconciliação e, em caso
+de falha, o motivo e a mensagem correspondentes. O campo \texttt{observedGeneration} da
 condição registra a geração da especificação a que o resultado se refere, de
 modo que uma condição favorável referente a uma geração anterior é distinguível
 de uma reconciliação já concluída sobre a especificação atual.
@@ -127,14 +109,14 @@ de uma reconciliação já concluída sobre a especificação atual.
 \label{sec:arquitetura}
 
 \begin{figure}[htb]
-\caption{\label{fig:arquitetura}Arquitetura de componentes}
+\caption{\label{fig:arquitetura}Componentes do fluxo de provisionamento de um inquilino}
 \begin{center}
 \begin{tikzpicture}[
   box/.style={draw, rounded corners, align=center, font=\small, minimum height=9mm, inner sep=4pt},
   grupo/.style={draw, dashed, rounded corners, inner sep=6pt},
   >=Latex, node distance=8mm
 ]
-  \node[box] (user)   at (0,0)    {Time solicitante\\\scriptsize manifesto do \textit{Tenant}};
+  \node[box] (user)   at (0,0)    {Administração\\\scriptsize manifesto do \texttt{Tenant}};
   \node[box] (api)    at (5.4,0)  {\textit{API Server}\\\scriptsize + \textit{etcd}};
   \node[box] (cache)  at (10.6,0.9) {\textit{Cache} e \textit{Informer}};
   \node[box] (rec)    at (10.6,-0.9) {\textit{Reconciler}};
@@ -173,7 +155,8 @@ Tabela~\ref{tab:garantias} e se repete aqui no plano dos componentes.
 \textit{Reconciler} & Artefato & Conter a regra de negócio: ler os parâmetros, decidir quais recursos derivados devem existir e com quais valores, e escrevê-los. Não trata fila, nova tentativa nem observação. \\
 \textit{Manager} & Artefato & Construir o \textit{cache} e os clientes, coordenar a eleição de líder entre réplicas e expor as verificações de saúde e as métricas. \\
 \textit{ConfigMap} de parâmetros & Plataforma & Fornecer os parâmetros operacionais sem nova compilação, mantido pelo engenheiro de plataforma. \\
-Recursos derivados & Artefato & Materializar o isolamento. São escritos pelo \textit{Reconciler} e carregam a referência de propriedade para o \texttt{Tenant}. \\
+Reconciliador de aplicações & Artefato & Observa o pedido \texttt{TenantWorkload} e seu \textit{Deployment}, verifica a propriedade do ambiente e publica a condição \texttt{Applied}. \\
+Recursos do ambiente & Artefato & Materializar o isolamento. São escritos pelo \textit{Reconciler} e carregam a referência de propriedade para o \texttt{Tenant}. \\
 Coletor de lixo & \textit{Cluster} & Remover os recursos derivados quando o \texttt{Tenant} deixa de existir, conforme a Seção~\ref{sec:ownerreferences}. \\
 \bottomrule
 \end{tabular}
@@ -183,7 +166,7 @@ Coletor de lixo & \textit{Cluster} & Remover os recursos derivados quando o \tex
 O \textit{Reconciler} nunca escreve diretamente nos recursos derivados: toda
 escrita passa pelo \textit{API Server}, que persiste o objeto e notifica os
 observadores interessados. É essa indireção que permite ao mesmo laço reagir
-tanto a uma alteração feita pelo solicitante quanto a uma alteração feita por
+tanto a uma alteração feita pela administração quanto a uma alteração feita por
 qualquer outro agente do \textit{cluster}.
 
 \section{Fluxo de reconciliação}
@@ -203,14 +186,14 @@ observado quanto o caminho principal.
   dec/.style={draw, diamond, aspect=2.4, align=center, font=\scriptsize, inner sep=1pt, minimum width=24mm},
   >=Latex
 ]
-  \node[passo] (ev)    at (0,0)      {Evento no \textit{Tenant} ou em recurso derivado};
-  \node[dec]   (cfg)   at (0,-2.0)   {\textit{ConfigMap} existe?};
-  \node[passo] (parse) at (0,-4.0)   {Ler parâmetros do \textit{ConfigMap}};
-  \node[dec]   (ten)   at (0,-6.0)   {\texttt{Tenant} existe?};
+  \node[passo] (ev)    at (0,0)      {Evento no pedido, em derivado observado ou nos parâmetros};
+  \node[dec]   (cfg)   at (0,-2.0)   {\texttt{Tenant} existe?};
+  \node[passo] (parse) at (0,-4.0)   {Buscar o \textit{ConfigMap} de parâmetros};
+  \node[dec]   (ten)   at (0,-6.0)   {Parâmetros válidos?};
   \node[passo] (ns)    at (0,-8.0)   {Garantir \textit{Namespace} com \textit{ownerReference}};
 
-  \node[erro]  (fim1)  at (5.4,-2.0) {Registrar erro, publicar estado e reenfileirar};
-  \node[erro]  (fim2)  at (5.4,-6.0) {Encerrar. Cascata a cargo do coletor de lixo};
+  \node[erro]  (fim1)  at (5.4,-2.0) {Encerrar. Cascata a cargo do coletor de lixo};
+  \node[erro]  (fim2)  at (5.4,-6.0) {Publicar erro e reenfileirar};
 
   \node[dec]   (iso)   at (10.2,-0.6)  {isolado?};
   \node[passo] (net)   at (10.2,-2.6)  {Garantir \textit{NetworkPolicy} restritiva};
@@ -291,12 +274,12 @@ no Capítulo 6.
 \begin{table}[htb]
 \caption{\label{tab:campos}Campos do recurso Tenant}
 \small
-\begin{tabular}{@{}p{4.0cm}p{2.6cm}p{3.1cm}p{3.9cm}@{}}
+\begin{tabular}{@{}p{4.0cm}p{2.0cm}p{2.7cm}p{4.95cm}@{}}
 \toprule
 \textbf{Campo} & \textbf{Tipo} & \textbf{Valores admitidos} & \textbf{Validação} \\
 \midrule
-\texttt{metadata.name} & texto, obrigatório & Nome de objeto do Kubernetes, até 63 caracteres & Servidor de API, pelas regras de nome de recurso. Nomeia o \textit{Namespace} \\
-\texttt{clientName} & texto, obrigatório & Até 63 caracteres, letras minúsculas, dígitos e hífen & Esquema da \textit{CRD}, por expressão regular. Sem efeito sobre os recursos derivados, conforme a Seção~\ref{sec:identidade} \\
+\texttt{metadata.name} & texto, obrigatório & Nome do ambiente & A API valida o nome do recurso. Para provisionar o ambiente, o mesmo nome deve ser válido para um \textit{Namespace} \\
+\texttt{clientName} & texto, obrigatório & Até 63 caracteres, letras minúsculas, dígitos e hífen & Esquema da \textit{CRD}, por expressão regular. Fornece o valor do rótulo \texttt{tenantforge.io/client}. Seção~\ref{sec:identidade} \\
 \texttt{tier} & texto, obrigatório & \texttt{Small}, \texttt{Medium}, \texttt{Large} & Esquema da \textit{CRD}, por conjunto de valores. Determina os limites da cota \\
 \texttt{networkIsolation} & texto, obrigatório & \texttt{Open}, \texttt{Isolated} & Esquema da \textit{CRD}, por conjunto de valores. Determina a criação da política de rede \\
 \texttt{nodePool} & booleano, opcional & \texttt{true}, \texttt{false} & Ausente equivale a \texttt{false}. Determina a emissão do \textit{NodePool} \\
@@ -307,23 +290,26 @@ no Capítulo 6.
 \fonte{Elaborado pelos autores.}
 \end{table}
 
-O esquema não é escrito à mão: ele é gerado a partir dos marcadores sobre as
-estruturas Go, conforme descrito na Seção~\ref{sec:crd}. A consequência prática
-é que a tabela acima e o manifesto da \textit{CRD} instalada no \textit{cluster}
-têm a mesma origem, o que elimina a possibilidade de divergirem entre si. Ela
-não elimina, porém, a possibilidade de o esquema divergir do que o laço
-efetivamente faz com cada campo, que é uma conferência de outra natureza: foi
-assim que se identificou que o \texttt{spec.clientName} era obrigatório sem
-produzir efeito, conforme a Seção~\ref{sec:identidade}.
+A obrigatoriedade, os tipos e os valores admitidos foram conferidos nas
+estruturas de \texttt{api/v1alpha1} e no esquema gerado em
+\texttt{config/crd/bases}. O efeito de cada campo foi conferido no reconciliador.
+Em C1, os rótulos observados nos objetos derivados permitem verificar a
+propagação de \texttt{clientName}.
 
+O segundo tipo, \texttt{TenantWorkload}, tem escopo de \textit{Namespace}.
+Sua especificação exige imagem e requisições de CPU e memória. Os limites são
+opcionais, e o servidor atribui uma réplica quando o pedido omite a quantidade.
+O reconciliador publica o resultado em \texttt{status.conditions}.
+
+\FloatBarrier
 \section{Interface com o usuário}
 \label{sec:interface}
 
-A interface do artefato é declarativa, e não gráfica. O usuário descreve o
-inquilino em um manifesto e o submete com \texttt{kubectl}, como mostra o
-exemplo a seguir.
+A equipe solicita o ambiente à administração da plataforma. A administração
+registra o pedido na API, pelo formulário ou por manifesto. O exemplo mostra o
+pedido mínimo para um ambiente de porte médio e rede isolada.
 
-\begin{lstlisting}[basicstyle=\ttfamily\scriptsize, frame=single, captionpos=b, caption={Manifesto minimo de um inquilino}, label={lst:manifesto}]
+\begin{lstlisting}[basicstyle=\ttfamily\small, frame=single, captionpos=t, caption={Manifesto mínimo de um inquilino}, label={lst:manifesto}]
 apiVersion: multitenancy.tenantforge.io/v1alpha1
 kind: Tenant
 metadata:
@@ -334,34 +320,21 @@ spec:
   networkIsolation: Isolated
 \end{lstlisting}
 
-Para quem opera a plataforma, essa é a interface adequada. O artefato estende a
-API do Kubernetes e é consumido pelas mesmas ferramentas que já operam o
-\textit{cluster}, de modo que o equivalente funcional de uma tela de listagem é
-a saída de \texttt{kubectl get tenants}, cujas colunas podem ser definidas na
-própria \textit{CRD} por meio de colunas adicionais de impressão.
+O pedido exige três campos em \texttt{spec}. O exemplo preenche
+\texttt{clientName}, \texttt{tier} e \texttt{networkIsolation}. O quarto
+campo, \texttt{nodePool}, é opcional.
+O nome do objeto pertence aos metadados. A inspeção desse exemplo e a comparação
+na Seção~\ref{sec:resultado-comparacao} verificam o vocabulário do RNF08.
 
-Para o público que o objetivo deste trabalho nomeia, porém, a ausência de telas
-é uma limitação, e convém registrá-la como tal em vez de apresentá-la como
-decisão de projeto. Escrever um manifesto em YAML e submetê-lo com
-\texttt{kubectl} permanece vocabulário e ferramental de Kubernetes, ainda que o
-conteúdo do manifesto esteja em termos de negócio. O que a
-\textit{CustomResourceDefinition} entrega hoje é a redução do problema: em vez
-de conhecer os primitivos de isolamento e a interação entre eles, o solicitante
-preenche quatro campos, um deles opcional. O que falta é o último trecho, a
-interface que dispensa o arquivo.
-
-Essa limitação é a razão pela qual o objetivo específico correspondente e o
-RNF08 foram reformulados nesta versão, deixando de afirmar usabilidade por
-equipes sem domínio da plataforma e passando a afirmar redução do conhecimento
-exigido sobre os primitivos de isolamento, que é o que o artefato sustenta e o
-que a inspeção do manifesto verifica. A mesma delimitação é retomada na
-conclusão do trabalho.
-
-Vale notar que a ordem dessas duas etapas importa, e que ela é favorável. Uma
-interface construída diretamente sobre os primitivos teria de reproduzir no
-próprio formulário a lógica de composição, decidindo quais objetos criar e com
-quais valores. Sobre o recurso \texttt{Tenant}, o formulário tem quatro campos e
-a composição permanece no \textit{controller}, que é onde ela pode ser testada.
-A abstração é, portanto, pré-condição da interface, e não um substituto dela.
-Uma interface que crie e atualize objetos \texttt{Tenant} pela API fica
-registrada entre os trabalhos futuros do Capítulo 8.
+A interface web oferece criação e listagem de inquilinos e cargas. O servidor
+recebe do proxy a identidade autenticada e realiza a chamada à API por
+personificação. O RBAC decide quais operações essa identidade pode executar.
+A tela de seleção do ambiente depende de permissão para listar inquilinos.
+A equipe restrita a um \textit{Namespace} pode submeter o manifesto de
+\texttt{TenantWorkload} diretamente à API desse ambiente. A alteração e a
+exclusão dos pedidos são operações da API acessíveis, por exemplo, por
+\texttt{kubectl}, conforme as permissões. A interface gráfica não foi objeto
+de avaliação de usabilidade com participantes. A demonstração local concede
+acesso amplo à identidade que representa a plataforma e usa outra identidade
+para mostrar a recusa. O vínculo demonstrativo não constitui um perfil de
+autorização para a equipe do inquilino.

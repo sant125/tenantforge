@@ -1,0 +1,36 @@
+Trecho de build.log
+#15 exporting manifest list sha256:0da02096b6c66d2d1e16158b3354a70a22f7bd6c14d26787abebbe8ecc270692 0.0s done
+#15 naming to docker.io/library/tenantforge:avaliacao done
+
+Saída de c10-saida.txt (caminho temporário do diagnóstico omitido)
+=== preparando cluster e implantacao ===
+  CRDs do Karpenter, para que o NodePool seja aceito pela API
+  cert-manager, que emite o certificado do webhook
+  construindo e carregando a imagem do manager
+  preenchendo o NodeClass no ConfigMap, exigido pelo NodePool do Karpenter
+  make deploy
+  manager em execucao: operatorzin-controller-manager-598b54dfbd-8tvcn
+  conta de servico: operatorzin-controller-manager
+
+=== C10 ===
+estado inicial: artefato implantado no cluster com a conta de servico prevista
+  acao: reexecutar criacao, correcao de desvio e remocao nessa modalidade
+  esperado: mesmos resultados, sem recusa por autorizacao nos registros
+  observado: criacao=sim condicao=True recriacao=sim remocao=sim
+  recusas por autorizacao: 0 | erros transitorios de Namespace em terminacao: 18
+  ACEITO
+
+=== C11 ===
+estado inicial: Tenant com capacidade dedicada e webhook registrado
+  acao: criar uma carga no Namespace do inquilino, e outra declarando o direcionamento de um vizinho
+  esperado: na primeira, seletor e tolerancia gravados; na segunda, a declaracao da carga preservada
+  registro do webhook: caBundle com 1560 bytes, namespaceSelector em tenantforge.io/tenant
+  NodePool emitido e aceito pela API, com marcacao tenantforge.io/tenant=dedicado
+  rotulo no gabarito do no: dedicado
+  carga comum: nodeSelector=dedicado tolerancia=dedicado
+  carga que declara o direcionamento de outro inquilino: nodeSelector=vizinho tolerancia=nenhuma
+  ACEITO
+  nota: a segunda carga confirma que a mutacao e valor padrao e nao imposicao,
+        conforme a secao 2.7.3
+
+cenarios recusados: 0

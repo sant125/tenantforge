@@ -34,6 +34,10 @@
 \usepackage{lastpage}
 \usepackage{color}
 \usepackage{listings}		% listagens de código (Go/YAML)
+\renewcommand{\lstlistingname}{Código}
+\BeforeBeginEnvironment{lstlisting}{\par\noindent\begin{minipage}{\linewidth}}
+\AfterEndEnvironment{lstlisting}{\end{minipage}\par}
+\usepackage{placeins}
 \usepackage{booktabs}		% quadros e tabelas em padrão IBGE
 \usepackage{tikz}			% diagramas
 \usetikzlibrary{positioning,arrows.meta,shapes.geometric,fit}
@@ -113,7 +117,9 @@ Informação.}
 % ----------------------------------------------------------
 \pretextual
 
+\hypersetup{pageanchor=false}
 \imprimircapa
+\hypersetup{pageanchor=true}
 \imprimirfolhaderosto
 
 % --- Ficha catalográfica: a biblioteca da instituição gera. Cole o PDF aqui. ---
@@ -194,7 +200,7 @@ um recurso de primeira classe da API do \textit{cluster}, por meio de uma
 \textit{Custom Resource Definition} cujos campos expressam intenção de negócio
 em vez de configuração de infraestrutura. Um \textit{controller} escrito em Go
 com o arcabouço Kubebuilder traduz essa intenção nos primitivos correspondentes
-e os mantém convergentes de forma contínua, apoiado no modelo de reconciliação
+e restaura a cota e a política diante de um desvio observado, apoiado no modelo de reconciliação
 \textit{level-triggered} e no mecanismo de \textit{ownerReferences} do
 Kubernetes. A pesquisa é de natureza aplicada e segue o método \textit{Design
 Science Research}, combinando as diretrizes de rigor e relevância de Hevner e
@@ -211,8 +217,7 @@ revelou três defeitos no artefato que haviam passado pela inspeção dos
 objetos. O recurso adicional \texttt{TenantWorkload} permite declarar uma
 aplicação no ambiente do inquilino. Na avaliação dessa carga, o operador
 restaurou duas réplicas prontas após um desvio. A exclusão da aplicação
-removeu seu \textit{Deployment} e preservou o inquilino. Permanece pendente
-o provisionamento real de nós dedicados previsto para Amazon EKS.
+removeu seu \textit{Deployment} e preservou o inquilino. Em Amazon EKS, o Karpenter provisionou um nó dedicado para a carga e o removeu após a exclusão do inquilino.
 
 \textbf{Palavras-chave}: Kubernetes. \textit{Operator}.
 \textit{Multi-tenancy}. Infraestrutura declarativa. Engenharia de plataforma.
@@ -233,7 +238,7 @@ o provisionamento real de nós dedicados previsto para Amazon EKS.
    through a Custom Resource Definition whose fields express business intent
    rather than infrastructure configuration. A controller written in Go with the
    Kubebuilder framework translates that intent into the corresponding
-   primitives and keeps them continuously converged, relying on the
+   primitives and restores the quota and network policy after observed drift, relying on the
    level-triggered reconciliation model and on the Kubernetes ownerReferences
    mechanism. The research is applied in nature and follows the Design Science
    Research method, combining the rigour and relevance guidelines of Hevner et
@@ -249,8 +254,7 @@ o provisionamento real de nós dedicados previsto para Amazon EKS.
    defects that had escaped inspection of the stored objects. TenantWorkload
    lets teams declare an application in their tenant namespace. The operator
    restored two ready replicas after a change to the Deployment. Deleting the
-   workload removed its Deployment and preserved the tenant. Dedicated node
-   provisioning on Amazon EKS remains to be validated.
+   workload removed its Deployment and preserved the tenant. On Amazon EKS, Karpenter provisioned a dedicated node for the workload and removed it after the tenant was deleted.
 
    \vspace{\onelineskip}
    \noindent
