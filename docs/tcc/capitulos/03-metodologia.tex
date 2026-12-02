@@ -415,17 +415,24 @@ C11 & RF14 & Exige o \textit{webhook} registrado e o certificado emitido \\
 C12 & RF12 & Caminho de falha do estado publicado; o caminho favorável é verificado no C1 \\
 C13 & RF15 & Ciclo de vida e escala de uma aplicação \\
 Inspeção & RNF04 & Registros do laço e disponibilidade do ponto de coleta de métricas \\
-API & RNF07 & Teste entre esquemas com instâncias existentes. Avaliação pendente \\
+API & RNF07 & Atualização da CRD com um inquilino existente. Leitura do pedido legado e comparação dos derivados após nova reconciliação \\
 Inspeção & RNF08 & Vocabulário do pedido mínimo, comparado aos manifestos manuais na Seção~\ref{sec:resultado-comparacao} \\
 \bottomrule
 \end{tabular}
 \fonte{Elaborado pelos autores.}
 \end{table}
 
-O teste previsto para o RNF07 consiste em criar inquilinos sob o esquema
-inicial, instalar o esquema ampliado com um campo opcional e conferir a
-leitura dos objetos, o padrão aplicável e a preservação dos derivados após
-a reconciliação. Os ensaios realizados usaram um único esquema por execução.
+Para o RNF07, o \texttt{envtest} manteve o mesmo servidor de API e o mesmo
+\textit{etcd} durante a troca do esquema. Sob a CRD da revisão
+\texttt{5adbf6f}, criou-se um inquilino de porte médio com rede isolada e
+registraram-se os objetos derivados após a reconciliação. Em seguida
+atualizou-se a CRD para o esquema que acrescenta o booleano opcional
+\texttt{nodePool}, introduzido em \texttt{31f1162}. Uma requisição com esse
+campo, em simulação de escrita com validação estrita, verificou qual esquema
+o servidor aplicava antes e depois da atualização. Com o mesmo reconciliador
+e a capacidade dedicada habilitada nas duas etapas, conferiram-se a leitura
+e a possibilidade de regravar o pedido legado, além da identidade e da versão
+dos objetos derivados após nova reconciliação.
 
 \subsection{Comparação com o procedimento manual}
 \label{sec:comparacao-manual}

@@ -1,0 +1,24 @@
+RNF07 — compatibilidade de Tenant na adição de spec.nodePool (v1alpha1)
+
+Revisão do teste e do reconciliador: 50e58b5f6e5c9a4368669ece6c94172b538b5839
+Ambiente: envtest, kube-apiserver v1.36.2 e etcd 3.6.8. A mesma instância do servidor atende as duas etapas.
+CRD inicial: 5adbf6f5bbfcf99ae692c33f28430dd1d692d3d9
+  internal/controller/testdata/rnf07/tenant-5adbf6f.yaml
+  Blob Git: 7beec75fa6ff4306a51a57fd40d119440f4afcb2
+CRD atualizada: introduzida em 31f11621323a3ba827ff9b62815bbec027c63904 e presente sem alterações na revisão testada
+  config/crd/bases/multitenancy.tenantforge.io_tenants.yaml
+  Blob Git: 42bbb2631f4b2df0937912ce9046a5b39539076f
+
+Comando, na raiz do projeto com os binários do envtest disponíveis:
+  go test ./internal/controller -run '^TestCompatibilidadeTenantRNF07$' -count=1 -v
+
+Saída da execução:
+=== RUN   TestCompatibilidadeTenantRNF07
+    tenant_compatibilidade_test.go:93: Esquema inicial: nodePool recusado no dry-run estrito. Tenant criado: UID=58b55779-90d3-4877-935f-8d5d995f064e
+    tenant_compatibilidade_test.go:121: legado-rnf07: UID=b9ccfe4f-cd6c-433d-97cc-7cebf0e6bbcf resourceVersion=226 preservados
+    tenant_compatibilidade_test.go:121: legado-rnf07-resource-quota: UID=dd72ee65-58b2-4829-89ca-d26710636ab1 resourceVersion=228 preservados
+    tenant_compatibilidade_test.go:121: legado-rnf07-network-policy: UID=908f5185-2754-49b4-b2ce-a61a744f8104 resourceVersion=227 preservados
+    tenant_compatibilidade_test.go:127: Esquema atualizado: nodePool=true aceito em dry-run; campo ausente no objeto legado, false em Go. Available=True, sem NodePool.
+--- PASS: TestCompatibilidadeTenantRNF07 (8.47s)
+PASS
+ok  	github.com/sant125/tenantforge/internal/controller	8.492s
