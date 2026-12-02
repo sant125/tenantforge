@@ -415,24 +415,30 @@ C11 & RF14 & Exige o \textit{webhook} registrado e o certificado emitido \\
 C12 & RF12 & Caminho de falha do estado publicado; o caminho favorável é verificado no C1 \\
 C13 & RF15 & Ciclo de vida e escala de uma aplicação \\
 Inspeção & RNF04 & Registros do laço e disponibilidade do ponto de coleta de métricas \\
-API & RNF07 & Atualização da CRD com um inquilino existente. Leitura do pedido legado e comparação dos derivados após nova reconciliação \\
+API & RNF07 & Atualização da CRD com um \texttt{Tenant} existente. Leitura, escrita com o manifesto antigo e comparação dos derivados após a reconciliação \\
 Inspeção & RNF08 & Vocabulário do pedido mínimo, comparado aos manifestos manuais na Seção~\ref{sec:resultado-comparacao} \\
 \bottomrule
 \end{tabular}
 \fonte{Elaborado pelos autores.}
 \end{table}
 
-Para o RNF07, o \texttt{envtest} manteve o mesmo servidor de API e o mesmo
-\textit{etcd} durante a troca do esquema. Sob a CRD da revisão
-\texttt{5adbf6f}, criou-se um inquilino de porte médio com rede isolada e
-registraram-se os objetos derivados após a reconciliação. Em seguida
-atualizou-se a CRD para o esquema que acrescenta o booleano opcional
-\texttt{nodePool}, introduzido em \texttt{31f1162}. Uma requisição com esse
-campo, em simulação de escrita com validação estrita, verificou qual esquema
-o servidor aplicava antes e depois da atualização. Com o mesmo reconciliador
-e a capacidade dedicada habilitada nas duas etapas, conferiram-se a leitura
-e a possibilidade de regravar o pedido legado, além da identidade e da versão
-dos objetos derivados após nova reconciliação.
+O RNF07 verifica se a equipe pode continuar usando o manifesto de um
+\texttt{Tenant} já provisionado quando a plataforma amplia a CRD. Com
+\texttt{envtest}, criou-se um \texttt{Tenant} de porte \texttt{Medium} sob o
+esquema de \texttt{5adbf6f} e registraram-se os recursos gerados. Atualizou-se
+então a CRD para o esquema de \texttt{31f1162}, que acrescentou o booleano
+opcional \texttt{nodePool}. O servidor de API, o \textit{etcd} e o código do
+reconciliador foram os mesmos durante todo o ensaio. Uma escrita simulada com
+validação estrita confirmou quando o servidor passou a aceitar o novo campo.
+Após reconciliar o pedido original, compararam-se os identificadores e as
+versões dos recursos derivados e verificou-se a ausência de capacidade dedicada.
+
+Para testar a continuidade da escrita, solicitou-se a mudança de porte para
+\texttt{Large} por \textit{server-side apply}, omitindo \texttt{nodePool} como
+no manifesto antigo. Após restabelecer \texttt{Medium}, repetiu-se a mesma
+operação com uma variante experimental da CRD em que \texttt{nodePool} era
+obrigatório, sem valor padrão. A leitura posterior do porte distinguiu a
+aceitação da escrita da mera possibilidade de consultar o objeto existente.
 
 \subsection{Comparação com o procedimento manual}
 \label{sec:comparacao-manual}

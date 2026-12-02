@@ -1,7 +1,7 @@
 RNF07 — compatibilidade de Tenant na adição de spec.nodePool (v1alpha1)
 
-Revisão do teste e do reconciliador: 50e58b5f6e5c9a4368669ece6c94172b538b5839
-Ambiente: envtest, kube-apiserver v1.36.2 e etcd 3.6.8. A mesma instância do servidor atende as duas etapas.
+Revisão do teste e do reconciliador: bcff0817f4867acbc28a2f48215668fb4d6dfd94
+Ambiente: envtest, kube-apiserver v1.36.2 e etcd 3.6.8. A mesma instância do servidor atende todas as etapas.
 CRD inicial: 5adbf6f5bbfcf99ae692c33f28430dd1d692d3d9
   internal/controller/testdata/rnf07/tenant-5adbf6f.yaml
   Blob Git: 7beec75fa6ff4306a51a57fd40d119440f4afcb2
@@ -9,16 +9,21 @@ CRD atualizada: introduzida em 31f11621323a3ba827ff9b62815bbec027c63904 e presen
   config/crd/bases/multitenancy.tenantforge.io_tenants.yaml
   Blob Git: 42bbb2631f4b2df0937912ce9046a5b39539076f
 
+Controle negativo: no envtest, acrescenta-se nodePool à lista required do mesmo esquema, sem default. Repete-se o server-side apply com o mesmo gerente de campos e o mesmo Tenant. A CRD distribuída continua com nodePool opcional.
+
 Comando, na raiz do projeto com os binários do envtest disponíveis:
   go test ./internal/controller -run '^TestCompatibilidadeTenantRNF07$' -count=1 -v
 
 Saída da execução:
 === RUN   TestCompatibilidadeTenantRNF07
-    tenant_compatibilidade_test.go:93: Esquema inicial: nodePool recusado no dry-run estrito. Tenant criado: UID=58b55779-90d3-4877-935f-8d5d995f064e
-    tenant_compatibilidade_test.go:121: legado-rnf07: UID=b9ccfe4f-cd6c-433d-97cc-7cebf0e6bbcf resourceVersion=226 preservados
-    tenant_compatibilidade_test.go:121: legado-rnf07-resource-quota: UID=dd72ee65-58b2-4829-89ca-d26710636ab1 resourceVersion=228 preservados
-    tenant_compatibilidade_test.go:121: legado-rnf07-network-policy: UID=908f5185-2754-49b4-b2ce-a61a744f8104 resourceVersion=227 preservados
-    tenant_compatibilidade_test.go:127: Esquema atualizado: nodePool=true aceito em dry-run; campo ausente no objeto legado, false em Go. Available=True, sem NodePool.
---- PASS: TestCompatibilidadeTenantRNF07 (8.47s)
+    tenant_compatibilidade_test.go:110: Esquema inicial: nodePool recusado no dry-run estrito. Tenant criado: UID=1b3c989f-90a9-41fa-84a2-7c272ce02f8b
+    tenant_compatibilidade_test.go:138: legado-rnf07: UID=8362a55c-a4fb-4bda-8601-d475d44f9d7c resourceVersion=226 preservados
+    tenant_compatibilidade_test.go:138: legado-rnf07-resource-quota: UID=29a4bd0f-3cfa-4c62-87d8-de52601f7585 resourceVersion=228 preservados
+    tenant_compatibilidade_test.go:138: legado-rnf07-network-policy: UID=8feec61f-d451-43dc-8422-49bba913b0cb resourceVersion=227 preservados
+    tenant_compatibilidade_test.go:144: Esquema atualizado: nodePool=true aceito em dry-run; campo ausente no objeto legado, false em Go. Available=True, sem NodePool.
+    tenant_compatibilidade_test.go:152: nodePool opcional: apply de Medium para Large sem nodePool aceito; porte lido: Large.
+    tenant_compatibilidade_test.go:173: nodePool obrigatório sem default: GET preservou o UID; apply de Medium para Large recusado: Tenant.multitenancy.tenantforge.io "legado-rnf07" is invalid: spec.nodePool: Required value
+    tenant_compatibilidade_test.go:178: Mesmo apply com nodePool: false explícito aceito; porte lido: Large.
+--- PASS: TestCompatibilidadeTenantRNF07 (11.36s)
 PASS
-ok  	github.com/sant125/tenantforge/internal/controller	8.492s
+ok  	github.com/sant125/tenantforge/internal/controller	11.405s

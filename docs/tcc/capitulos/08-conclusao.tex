@@ -36,11 +36,11 @@ A correção disparada pelo desvio alcança os recursos observados. No caso do
 \textit{NodePool}, a correção de um desvio isolado depende de outra
 reconciliação do inquilino. A transição de \texttt{Isolated} para \texttt{Open}
 também permanece parcial: a política restritiva existente continua em vigor.
-Quanto à evolução da API, o ensaio do RNF07 mostrou que um inquilino criado
-antes da introdução de \texttt{nodePool} conservou sua especificação e seus
-derivados após a atualização da CRD. Esse resultado se aplica à adição do
-campo opcional em \texttt{v1alpha1}. A conversão entre versões da API fica
-fora do alcance do ensaio.
+Quanto à evolução da API, a adição de \texttt{nodePool} como campo opcional
+preservou o ambiente de um \texttt{Tenant} criado sob o esquema anterior.
+O mesmo formato de manifesto continuou suficiente para alterar seu porte.
+Essa evidência de compatibilidade retroativa se limita à adição avaliada em
+\texttt{v1alpha1}. A conversão entre versões da API fica fora do alcance do ensaio.
 
 \section{Trabalhos futuros}
 \label{sec:trabalhos-futuros}

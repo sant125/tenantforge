@@ -59,7 +59,7 @@ C10, C11 & Índice da imagem construída no ensaio com SHA-256 iniciado por \tex
 C7 & Aceite registrado em \texttt{37b085c}. A revisão do executável não consta da saída. & \texttt{c7-eks.txt}. Identifica o ambiente e registra provisionamento, agendamento e remoção do nó. \\
 C9 & Imagem de identificador SHA-256 iniciado por \texttt{0da02096b6c6}. & \texttt{c9-kind.txt} contém o identificador completo, os instantes, a troca de titular e a medida de recuperação. \\
 C13 & Código \texttt{abba6a6}, imagem de identificador iniciado por \texttt{630ba3d0d568}. & \texttt{c13-kind.txt} contém revisão e imagem completas e o endereço do registro da execução no GitHub Actions. \\
-RNF07 & Teste e reconciliador em \texttt{50e58b5}. Esquemas de \texttt{5adbf6f} e \texttt{31f1162}. & \texttt{rnf07-envtest.txt} identifica os esquemas da API \texttt{v1alpha1}, as versões do ambiente e a saída da execução. \\
+RNF07 & Teste e reconciliador em \texttt{bcff081}. Esquemas de \texttt{5adbf6f} e \texttt{31f1162}. & \texttt{rnf07-envtest.txt} identifica os esquemas, o campo tornado obrigatório no controle negativo e a saída da execução. \\
 \bottomrule
 \end{tabular}
 \fonte{Elaborado pelos autores. Roteiros em \texttt{test/cenarios}, registros no subdiretório \texttt{evidencias}.}
@@ -136,16 +136,22 @@ A exclusão do \texttt{TenantWorkload} removeu o \textit{Deployment} e o
 \texttt{46544604102} identifica o registro, resumido no arquivo
 \texttt{test/cenarios/evidencias/c13-kind.txt}.
 
-No ensaio complementar do RNF07, o servidor recusou o campo
-\texttt{nodePool} na simulação sob o esquema inicial e aceitou o valor
-\texttt{true} após a atualização. O inquilino persistido manteve seu
-identificador e a especificação original. A API devolveu o objeto com o
-campo ausente e aceitou sua atualização simulada nesse formato. Como o
-esquema não declara um valor padrão, é o reconciliador em Go que interpreta
-a ausência como \texttt{false}. Após a reconciliação, o inquilino apresentou
-\texttt{Available=True}, sem \textit{NodePool}. O \textit{Namespace}, a cota
-e a política de rede conservaram seus identificadores e suas versões de
-recurso. O ensaio confirma a compatibilidade para essa adição específica.
+No RNF07, o servidor recusou \texttt{nodePool} na simulação sob o esquema
+inicial e aceitou o campo após a atualização. Ao consultar o \texttt{Tenant}
+criado antes dessa mudança, a API devolveu o mesmo objeto com o campo
+ausente. O reconciliador interpretou a ausência como \texttt{false}. O
+\texttt{Tenant} ficou com a condição \texttt{Available=True} e sem
+\textit{NodePool}. O \textit{Namespace}, a cota e a política de rede
+conservaram seus identificadores e suas versões de recurso.
+
+Com o campo opcional, a mudança de porte pelo manifesto antigo foi aceita,
+e a leitura confirmou \texttt{Large}. Com o campo obrigatório, o mesmo
+\texttt{Tenant} continuou legível, mas a tentativa de mudar seu porte
+falhou com \texttt{spec.nodePool: Required value}. O porte permaneceu
+\texttt{Medium}. Ao informar \texttt{nodePool: false} explicitamente, a
+mudança para \texttt{Large} foi aceita. O resultado mostra o alcance prático
+da compatibilidade retroativa neste caso: a equipe pôde manter o ambiente
+e alterar seu porte sem adaptar o manifesto à nova opção de capacidade.
 
 \FloatBarrier
 \section{Defeitos encontrados pela avaliação}
