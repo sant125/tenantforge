@@ -54,6 +54,22 @@ func TestCompatibilidadeTenantRNF07(t *testing.T) {
 			NetworkIsolation: tenantapi.NetworkIsolationLevelIsolated,
 		},
 	}
+	// Mesmo gerente de campos antes e depois da troca da CRD, como em
+	// aplicações sucessivas do mesmo manifesto com kubectl apply --server-side.
+	aplicar := func(porte tenantapi.TenantTier, nodePool *bool) error {
+		spec := map[string]any{
+			"clientName": inquilino.Spec.ClientName, "tier": string(porte),
+			"networkIsolation": string(inquilino.Spec.NetworkIsolation),
+		}
+		if nodePool != nil {
+			spec["nodePool"] = *nodePool
+		}
+		manifesto := &unstructured.Unstructured{Object: map[string]any{
+			"apiVersion": tenantapi.SchemeGroupVersion.String(), "kind": "Tenant",
+			"metadata": map[string]any{"name": nome}, "spec": spec,
+		}}
+		return api.Apply(ctx, client.ApplyConfigurationFromUnstructured(manifesto), client.FieldOwner("rnf07"))
+	}
 	// O dry-run estrito distingue o esquema que o servidor já está usando
 	// daquele cuja atualização acabou de ser gravada.
 	sondaNodePool := func() error {
@@ -62,7 +78,8 @@ func TestCompatibilidadeTenantRNF07(t *testing.T) {
 		return api.Create(ctx, sonda, client.DryRunAll, client.FieldValidation(metav1.FieldValidationStrict))
 	}
 	g.Expect(sondaNodePool()).To(MatchError(ContainSubstring(`unknown field "spec.nodePool"`)))
-	g.Expect(api.Create(ctx, inquilino)).To(Succeed())
+	g.Expect(aplicar(tenantapi.TenantTierMedium, nil)).To(Succeed())
+	g.Expect(api.Get(ctx, chave, inquilino)).To(Succeed())
 	cm := &corev1.ConfigMap{
 		ObjectMeta: metav1.ObjectMeta{Name: "cfg-rnf07", Namespace: metav1.NamespaceDefault},
 		Data:       map[string]string{chaveConfigTeste: "tiers:\n  Medium:\n    cpu: '2'\n    memory: 4Gi\n"},
@@ -92,7 +109,7 @@ func TestCompatibilidadeTenantRNF07(t *testing.T) {
 	antes := derivados()
 	t.Logf("Esquema inicial: nodePool recusado no dry-run estrito. Tenant criado: UID=%s", inquilino.UID)
 
-	_, err = envtest.InstallCRDs(config, envtest.CRDInstallOptions{
+	crds, err := envtest.InstallCRDs(config, envtest.CRDInstallOptions{
 		Paths:              []string{filepath.Join("..", "..", "config", "crd", "bases", "multitenancy.tenantforge.io_tenants.yaml")},
 		ErrorIfPathMissing: true,
 	})
@@ -125,4 +142,38 @@ func TestCompatibilidadeTenantRNF07(t *testing.T) {
 	pool.SetKind("NodePool")
 	g.Expect(apierrors.IsNotFound(api.Get(ctx, chave, pool))).To(BeTrue())
 	t.Log("Esquema atualizado: nodePool=true aceito em dry-run; campo ausente no objeto legado, false em Go. Available=True, sem NodePool.")
+
+	// Uma mudança efetiva de porte exercita a validação de escrita.
+	// A simples reaplicação do mesmo conteúdo poderia não produzir mudança.
+	g.Expect(aplicar(tenantapi.TenantTierLarge, nil)).To(Succeed())
+	g.Expect(api.Get(ctx, chave, &legado)).To(Succeed())
+	g.Expect(legado.Spec.TenantTier).To(Equal(tenantapi.TenantTierLarge))
+	g.Expect(aplicar(tenantapi.TenantTierMedium, nil)).To(Succeed())
+	t.Log("nodePool opcional: apply de Medium para Large sem nodePool aceito; porte lido: Large.")
+
+	// Controle negativo local: somente a lista de campos obrigatórios muda.
+	g.Expect(crds).To(HaveLen(1))
+	raiz := crds[0].Spec.Versions[0].Schema.OpenAPIV3Schema
+	specObrigatoria := raiz.Properties["spec"]
+	specObrigatoria.Required = append(specObrigatoria.Required, "nodePool")
+	raiz.Properties["spec"] = specObrigatoria
+	_, err = envtest.InstallCRDs(config, envtest.CRDInstallOptions{CRDs: crds})
+	g.Expect(err).NotTo(HaveOccurred())
+	const faltaNodePool = "spec.nodePool: Required value"
+	g.Eventually(func() error {
+		sonda := &tenantapi.Tenant{ObjectMeta: metav1.ObjectMeta{Name: "sonda-rnf07"}, Spec: inquilino.Spec}
+		return api.Create(ctx, sonda, client.DryRunAll)
+	}, 15*time.Second, 100*time.Millisecond).Should(MatchError(ContainSubstring(faltaNodePool)))
+	g.Expect(api.Get(ctx, chave, &legado)).To(Succeed())
+	g.Expect(legado.UID).To(Equal(inquilino.UID))
+	err = aplicar(tenantapi.TenantTierLarge, nil)
+	g.Expect(err).To(MatchError(ContainSubstring(faltaNodePool)))
+	g.Expect(api.Get(ctx, chave, &legado)).To(Succeed())
+	g.Expect(legado.Spec.TenantTier).To(Equal(tenantapi.TenantTierMedium))
+	t.Logf("nodePool obrigatório sem default: GET preservou o UID; apply de Medium para Large recusado: %v", err)
+	g.Expect(aplicar(tenantapi.TenantTierLarge, ptr.To(false))).To(Succeed())
+	g.Expect(api.Get(ctx, chave, &legado)).To(Succeed())
+	g.Expect(legado.UID).To(Equal(inquilino.UID))
+	g.Expect(legado.Spec.TenantTier).To(Equal(tenantapi.TenantTierLarge))
+	t.Log("Mesmo apply com nodePool: false explícito aceito; porte lido: Large.")
 }
