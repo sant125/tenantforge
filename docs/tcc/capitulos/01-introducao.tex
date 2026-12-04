@@ -259,13 +259,16 @@ escopo e é implementado por meio do Karpenter \cite{karpenter}, que provisiona 
 desprovisiona nós sob demanda a partir de um recurso declarativo. A verificação
 desse item exige provedor com substrato de nuvem, porque em ambiente local o
 recurso é aceito pela API sem nunca resultar em nó, e foi conduzida no cenário
-C7, em \textit{cluster} gerenciado Amazon EKS.
+C7, em \textit{cluster} gerenciado Amazon EKS. C7 verificou o
+provisionamento, o agendamento com direcionamento explícito e a remoção da
+capacidade. O roteiro forneceu à carga o seletor e a tolerância. A injeção
+automática desses campos pelo \textit{webhook} foi avaliada separadamente em C11.
 
 Esse item merece destaque no escopo por uma razão que o Capítulo 7 desenvolve.
 A propriedade entre o inquilino e o recurso de capacidade faz com que o ciclo de
-vida da máquina acompanhe o ciclo de vida do inquilino: declarar o inquilino
-provisiona a capacidade, e removê-lo a devolve, sem passo manual e sem deixar
-capacidade órfã. É o ponto em que o recorte deste trabalho se distingue dos
+vida da máquina acompanhe o ciclo de vida do inquilino. No cenário avaliado,
+a exclusão do inquilino resultou na remoção do \texttt{NodePool} e no
+desprovisionamento do nó, sem capacidade remanescente observada. É o ponto em que o recorte deste trabalho se distingue dos
 projetos que governam inquilinos dentro da capacidade que já existe, discutidos
 na Seção~\ref{sec:correlatos}.
 O suporte equivalente sobre os grupos de nós gerenciados de outros provedores,

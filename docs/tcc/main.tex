@@ -191,12 +191,12 @@ consolidar cargas de múltiplos clientes ou equipes em \textit{clusters}
 compartilhados, modelo conhecido como \textit{soft multi-tenancy}. Nesse
 arranjo, provisionar um inquilino significa compor manualmente um conjunto de
 primitivos de baixo nível, entre eles \textit{Namespace}, \textit{ResourceQuota},
-\textit{LimitRange}, \textit{NetworkPolicy} e RBAC. A tarefa é repetitiva,
+\textit{LimitRange}, \textit{NetworkPolicy} e controle de acesso baseado em papéis (RBAC). A tarefa é repetitiva,
 depende de conhecimento operacional não formalizado e produz desvios de
 configuração que, na ausência de um componente encarregado de compará-los ao
 estado pretendido, podem persistir sem ser detectados. Este trabalho propõe e
 implementa o TenantForge, um \textit{operator} Kubernetes que torna o inquilino
-um recurso de primeira classe da API do \textit{cluster}, por meio de uma
+um recurso de primeira classe da interface de programação de aplicações (API) do \textit{cluster}, por meio de uma
 \textit{Custom Resource Definition} cujos campos expressam intenção de negócio
 em vez de configuração de infraestrutura. Um \textit{controller} escrito em Go
 com o arcabouço Kubebuilder traduz essa intenção nos primitivos correspondentes
@@ -209,8 +209,8 @@ funcional e baseada em cenários com critério de aceite definido previamente,
 que cobrem criação, alteração de especificação, remoção e alteração deliberadas
 de recursos derivados, mudança de parâmetros externos, transferência de
 liderança entre réplicas e execução com as permissões previstas para a conta de
-serviço. Doze dos treze cenários foram concluídos em \textit{clusters}
-provisionados com \textit{kind}. O artefato restaurou recursos removidos e
+serviço. Os treze cenários foram concluídos, sendo doze em \textit{clusters}
+provisionados com \textit{kind} e um em Amazon Elastic Kubernetes Service (EKS). O artefato restaurou recursos removidos e
 configurações alteradas. Após o encerramento da réplica líder, a sucessora
 restabeleceu a cota do inquilino em aproximadamente 20 segundos. A avaliação
 revelou três defeitos no artefato que haviam passado pela inspeção dos
@@ -229,12 +229,12 @@ removeu seu \textit{Deployment} e preservou o inquilino. Em Amazon EKS, o Karpen
    organizations to consolidate workloads from multiple customers or teams into
    shared clusters, a model known as soft multi-tenancy. In this arrangement,
    provisioning a tenant means manually composing a set of low-level primitives,
-   among them Namespace, ResourceQuota, LimitRange, NetworkPolicy and RBAC. The
+   among them Namespace, ResourceQuota, LimitRange, NetworkPolicy and role-based access control (RBAC). The
    task is repetitive, relies on operational knowledge that is not formally
    documented, and produces configuration drift that, in the absence of a
    component in charge of comparing it against the intended state, may persist
    undetected. This work proposes and implements TenantForge, a Kubernetes
-   operator that turns the tenant into a first-class resource of the cluster API
+   operator that turns the tenant into a first-class resource of the cluster application programming interface (API)
    through a Custom Resource Definition whose fields express business intent
    rather than infrastructure configuration. A controller written in Go with the
    Kubebuilder framework translates that intent into the corresponding
@@ -247,7 +247,7 @@ removeu seu \textit{Deployment} e preservou o inquilino. Em Amazon EKS, o Karpen
    creation, specification change, deliberate removal and modification of
    derived resources, change of external parameters, leadership transfer between
    replicas, and execution under the service account permissions the project
-   generates. Twelve of the thirteen scenarios were completed on kind clusters.
+   generates. All thirteen scenarios were completed, twelve on clusters provisioned with kind and one on Amazon Elastic Kubernetes Service (EKS).
    The operator recreated deleted resources and corrected configuration
    drift. After the leader was terminated, the surviving replica restored
    the tenant quota in approximately 20 seconds. The evaluation exposed three

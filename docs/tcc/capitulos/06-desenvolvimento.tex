@@ -39,6 +39,30 @@ O ponto de entrada em \texttt{cmd/main.go} registra os tipos, configura o
 \textit{Pod}, antes da persistência. Os manifestos em \texttt{config} reúnem
 conta de serviço, permissões, parâmetros e registro de admissão.
 
+A interface web tem um ponto de entrada próprio em \texttt{cmd/ui/main.go}.
+O pacote \texttt{internal/ui} serve a página HTML incorporada ao executável
+e as rotas de criação e listagem de \texttt{Tenant} e \texttt{TenantWorkload}.
+Os formulários coletam os campos do ambiente e da aplicação, e o servidor
+constrói os recursos enviados à API. A tela de seleção de ambiente depende
+da permissão de listar \texttt{Tenants}.
+
+A autenticação é delegada a um proxy reverso, responsável por preencher os
+cabeçalhos de usuário e grupos. O servidor recusa pedidos à API da interface
+sem identidade. Para cada pedido autenticado, cria um cliente Kubernetes
+com a personificação do usuário e de seus grupos. O servidor de API aplica
+as regras de controle de acesso baseado em papéis (RBAC) dessa identidade.
+Esse fluxo pressupõe acesso ao servidor da interface por um proxy confiável,
+que controle os cabeçalhos recebidos.
+
+As verificações funcionais em \texttt{internal/ui/servidor\_test.go} cobrem a
+recusa de pedidos sem identidade, a personificação e a leitura dos grupos,
+os campos obrigatórios de recursos da carga e a apresentação dos dois
+formulários na página inicial. O roteiro \texttt{hack/demo-local.sh}
+exercita chamadas com uma identidade autorizada e outra que recebe recusa
+por falta de permissão. A demonstração verifica o funcionamento e a
+autorização nos casos executados. A facilidade de uso da interface exige
+avaliação com participantes e permanece fora dos resultados obtidos.
+
 \section{Implementação do laço de reconciliação}
 \label{sec:implementacao-reconcile}
 
@@ -117,7 +141,11 @@ pede nós dedicados, o reconciliador emite um \texttt{NodePool} do Karpenter
 \texttt{NoSchedule} com a mesma chave e valor. A configuração identifica a
 classe do provedor e pode restringir tipos de instância e quantidade de nós.
 O modelo solicita capacidade sob demanda. A criação do nó e o agendamento da
-carga envolvem o provedor e o escalonador, etapas observadas em C7.
+carga envolvem o provedor e o escalonador. C7 verificou o provisionamento,
+o agendamento com direcionamento explícito e a remoção da capacidade em
+Amazon EKS. Nesse roteiro, a carga recebeu o seletor e a tolerância no
+manifesto. A injeção automática desses campos pelo \textit{webhook} foi
+avaliada separadamente em C11.
 
 O \textit{webhook} registrado para criação de \textit{Pods} consulta o
 \texttt{Tenant} de mesmo nome que o \textit{Namespace} do pedido. A leitura

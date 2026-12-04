@@ -163,6 +163,7 @@ ensaios os revelaram ao observar as escritas, o tráfego e o comportamento
 do processo sob a conta de serviço.
 
 \subsection{Escrita desnecessária a cada reconciliação}
+\label{sec:defeito-idempotencia}
 
 O laço montava os rótulos do \textit{Namespace} substituindo o mapa inteiro. Como
 o servidor de API mantém nesse objeto um rótulo próprio, descartado a cada
@@ -189,9 +190,9 @@ duas cargas do mesmo inquilino não conseguiam se comunicar, ao contrário do qu
 a RN04 estabelece.
 
 O objeto \textit{NetworkPolicy} estava bem formado, era aceito pelo servidor de
-API e declarava os tipos de política corretos. Nenhuma inspeção do objeto
-revelaria o problema. Ele foi encontrado porque o cenário C5 mede tráfego, e
-corrigido com o acréscimo de uma regra de saída para o próprio
+API e declarava os tipos de política corretos. A inspeção realizada não identificou
+o problema, posteriormente evidenciado pelo teste de comunicação do cenário
+C5. O defeito foi corrigido com o acréscimo de uma regra de saída para o próprio
 \textit{Namespace}, espelhando a de entrada.
 
 \subsection{Permissões insuficientes que travavam a reconciliação}
@@ -285,7 +286,9 @@ admissão do \textit{Pod}. Uma carga que já declara o seletor de inquilino
 conserva essa declaração. Por isso, o resultado de C11 sustenta uma afirmação
 sobre direcionamento por padrão. Em C7, um nó adicional recebeu a carga dedicada.
 O roteiro forneceu à carga o seletor e a tolerância, e a contagem voltou a
-dois nós após a remoção. O modelo de ameaça e as
+dois nós após a remoção. C7 verificou o provisionamento, o agendamento com
+direcionamento explícito e a remoção da capacidade em EKS. A injeção automática
+do direcionamento foi avaliada separadamente em C11. O modelo de ameaça e as
 responsabilidades da Tabela~\ref{tab:garantias} delimitam o uso desses
 resultados na escolha de uma arquitetura de isolamento.
 
@@ -297,6 +300,12 @@ a conclusão das etapas habilitadas na última reconciliação.
 
 \section{Ameaças à validade}
 \label{sec:ameacas}
+
+Parte dos registros históricos não preserva a identificação imutável do
+executável e de todas as alterações locais utilizadas, conforme as lacunas
+da Tabela~\ref{tab:evidencias}. Os roteiros permitem repetir os procedimentos,
+mas essa ausência limita a reprodução exata das versões originalmente
+avaliadas.
 
 A validade interna do C5 depende de haver uma conexão funcional para restringir.
 O problema com o \textit{inotify} do hospedeiro mostrou como uma carga que

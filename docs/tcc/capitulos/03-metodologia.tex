@@ -306,8 +306,8 @@ A exigência de concordância não é redundância. Durante esta revisão, o seg
 instrumento revelou uma escrita que o primeiro não revelava: o laço emitia uma
 atualização do \textit{Namespace} a cada reconciliação, e a versão do recurso
 permanecia inalterada porque o servidor de API, ao constatar que o objeto
-resultante era igual ao armazenado, não a incrementa. O caso está descrito no
-Capítulo 4, junto do RNF01, e justifica manter os dois instrumentos.
+resultante era igual ao armazenado, não a incrementa. O caso está descrito na
+Seção~\ref{sec:defeito-idempotencia} e justifica manter os dois instrumentos.
 
 O cenário C3 foi desdobrado em três, porque recriar um recurso removido e
 restaurar um recurso alterado são comportamentos distintos, que percorrem

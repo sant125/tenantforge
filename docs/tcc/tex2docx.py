@@ -316,6 +316,7 @@ def frente(bloco_sumario):
         texto = re.sub(r"\\(noindent|onelineskip|bigskip|medskip|smallskip)\b", "", texto)
         texto = re.sub(r"\\textit\{([^{}]*)\}", r"*\1*", texto)
         texto = re.sub(r"\\textbf\{([^{}]*)\}", r"**\1**", texto)
+        texto = re.sub(r"\\texttt\{([^{}]*)\}", r"`\1`", texto)
         # normaliza espacos por paragrafo, sem juntar paragrafos
         texto = texto.replace("\\par", "")
         return "\n\n".join(" ".join(x.split())
